@@ -1,0 +1,19 @@
+AienOS monitor entered EL2.
+AienOS OM-3 running at EL2.
+AienOS AArch64
+AienOS EL2 received an 800 by 600 guest frame.
+Loading local language model
+Local language model ready
+Loading local speech recognition
+Speech recognition ready
+Personal voice ready
+AienOS using UEFI input and graphics
+AienOS session ready
+Four independent droid contexts ready
+/AienOS/Kernel
+Darwin Mach-O dirname result verified in guest.
+Darwin Mach-O stream filter read all 32 decisions in reverse order and reached EOF.
+Canvas ready
+AienOS EL2 received an 800 by 600 guest frame.
+Guest reached its event loop on the standalone supervisor.
+exit=0

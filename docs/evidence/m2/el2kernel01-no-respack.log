@@ -1,0 +1,17 @@
+AienOS monitor entered EL2.
+AienOS OM-3 running at EL2.
+AienOS AArch64
+AienOS EL2 received an 800 by 600 guest frame.
+Loading local language model
+Vocabulary unavailable
+Loading local speech recognition
+Speech is unavailable in this session
+Darwin image read unavailable.
+AienOS using UEFI input and graphics
+AienOS session ready
+Four independent droid contexts ready
+0 0 0 Darwin compatibility check failed.
+Canvas ready
+AienOS EL2 received an 800 by 600 guest frame.
+Guest reached its event loop on the standalone supervisor.
+exit=0

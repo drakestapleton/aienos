@@ -6,6 +6,8 @@ global ctx uchar 320
 text start "AienOS OM-3 running at EL2.\n"
 global box uchar 4080
 global runstate ulong 32
+global resmeta ulong 48
+text badres "Resource integrity violation rejected.\n"
 text failtag "Guest exit ESR FAR HPFAR PC "
 text hc0 "Guest HVC #"
 text closed "AienOS regained EL2 after the guest exited.\n"
@@ -139,6 +141,161 @@ znum op
 ztext zeol
 ret false
 end
+fn res_read off ulong n ulong to bool
+if or eq n 0 gt n 4072
+ret false
+end
+addrset 0 off
+ret eq read 112 box 0 add n 8 long add n 8
+end
+fn res_chk off ulong n ulong to ulong
+addrset 0 off
+addrset 8 n
+if ne read 114 box 0 24 24
+ztext badres
+exit 46
+end
+ret addrget 16
+end
+fn res_init to bool
+st0 = get resmeta 0
+if eq st0 1
+ret true
+end
+if eq st0 2
+ret false
+end
+if not res_read 0 512
+ztext badres
+exit 46
+end
+any = ulong 0
+for i ulong 8
+any = or any addrget add 8 mul i 8
+end
+if eq any 0
+put resmeta 0 2
+ret false
+end
+magic = addrget 8
+nslots = addrget 16
+tot = addrget 24
+want = addrget 32
+if or or ne magic 0x315345524e454941 gt nslots 12 or lt tot 65536 gt tot 0x20000000
+ztext badres
+exit 46
+end
+for i ulong nslots bound 12
+base = add 40 mul i 32
+slot = add 12 mul i 3
+put resmeta slot addrget base
+put resmeta add slot 1 addrget add base 8
+put resmeta add slot 2 addrget add base 16
+end
+bodyh = res_chk 32 65504
+got = xor xor xor bodyh mul magic 31 mul nslots 131 tot
+if ne got want
+ztext badres
+exit 46
+end
+put resmeta 0 1
+put resmeta 1 nslots
+put resmeta 2 tot
+ret true
+end
+fn res_verify off ulong n ulong to void
+tot = get resmeta 2
+b0 = div sub off 65536 1048576
+b1 = div sub add off sub n 1 65536 1048576
+b = b0
+while le b b1 bound 16
+widx = add 3 shr b 6
+mask = shl ulong 1 and b 63
+if eq and get resmeta widx mask 0
+boff = add 65536 mul b 1048576
+blen = ulong 1048576
+remb = sub tot boff
+if lt remb blen
+blen = remb
+end
+actual = res_chk boff blen
+if not res_read add 512 mul b 8 8
+ztext badres
+exit 46
+end
+if ne actual addrget 8
+ztext badres
+exit 46
+end
+put resmeta widx or get resmeta widx mask
+end
+b = add b 1
+end
+end
+fn res_serve op ulong p ulong n ulong to ulong
+if not res_init
+ret not ulong 0
+end
+nslots = get resmeta 1
+idx = ulong 99
+for i ulong nslots bound 12
+if eq get resmeta add 12 mul i 3 op
+idx = i
+break
+end
+end
+if eq idx 99
+ret not ulong 0
+end
+slot = add 12 mul idx 3
+soff = get resmeta add slot 1
+slen = get resmeta add slot 2
+foff = ulong 0
+copyn = n
+retn = n
+if or eq op 40 eq op 41
+if or lt n 8 gt n 4194304
+ztext denied
+exit 46
+end
+if not transfer p 8 false
+ztext denied
+exit 46
+end
+foff = addrget 8
+if or gt foff slen gt n sub slen foff
+ztext denied
+exit 46
+end
+else
+if eq op 90
+if or ne n 135168 or lt slen 32 gt slen 135168
+ztext denied
+exit 46
+end
+copyn = slen
+retn = slen
+else
+if ne n slen
+ztext denied
+exit 46
+end
+end
+end
+if or or lt p 0x70fc0000 ge p 0xa5000000 gt copyn sub 0xa5000000 p
+ztext denied
+exit 46
+end
+res_verify add soff foff copyn
+addrset 0 p
+addrset 8 add soff foff
+addrset 16 copyn
+if ne read 113 box 0 24 24
+ztext denied
+exit 46
+end
+ret retn
+end
 fn full_action op ulong p ulong n ulong to ulong
 if eq op 257
 if action op p n
@@ -184,6 +341,9 @@ if eq op 45
 if action op p n
 ret n
 end
+end
+if or or and ge op 30 le op 32 and ge op 40 le op 43 or eq op 90 eq op 91
+ret res_serve op p n
 end
 ret not ulong 0
 end

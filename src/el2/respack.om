@@ -1,0 +1,199 @@
+om3
+note AienOS EL2 AIENRES1 Resource Packer (Pure Seeded Omega).
+note Reads records on stdin: [u64 fd][u64 len][len bytes]... until EOF.
+note Streams 4096-byte aligned data to stdout (fd 1) and writes the 65536-byte
+note AIENRES1 header + per-1MiB FNV-1a block-hash table to stderr (fd 2).
+@region PackBuffer 1 0x37000000 1048576
+@access PackBuffer 0 1048576
+const MAGIC ulong 0x315345524e454941
+const HDR_SZ ulong 65536
+const BLK_SZ ulong 1048576
+const MAX_SLOTS ulong 12
+const MAX_BLKS ulong 512
+const FNV_OFF ulong 0xcbf29ce484222325
+const FNV_PRM ulong 0x00000100000001b3
+
+global hdr uchar 65536
+global blk uchar 1048576
+global rec uchar 16
+global st ulong 8
+
+fn put64_hdr off ulong val ulong to void
+for i ulong 8
+put hdr add off i uchar and shr val mul i 8 255
+end
+end
+
+fn get64_rec off ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get rec add off i mul i 8
+end
+ret v
+end
+
+fn read_exact_rec n ulong to ulong
+got = ulong 0
+while lt got n bound 64
+r = read 0 rec got sub n got
+if lt r 0
+ret 2
+end
+if eq r 0
+if eq got 0
+ret 0
+end
+ret 2
+end
+got = add got ulong r
+end
+ret 1
+end
+
+fn write_all fd int n ulong to bool
+sent = ulong 0
+r = long 0
+while lt sent n bound 1048576
+if eq fd 1
+r = write 1 blk sent sub n sent
+else
+r = write 2 hdr sent sub n sent
+end
+if le r 0
+ret false
+end
+sent = add sent ulong r
+end
+ret true
+end
+
+fn flush_blk to bool
+fill = get st 1
+if eq fill 0
+ret true
+end
+bidx = get st 2
+if ge bidx MAX_BLKS
+ret false
+end
+h = FNV_OFF
+for i ulong fill bound 1048576
+h = mul xor h ulong get blk i FNV_PRM
+end
+put64_hdr add 512 mul bidx 8 h
+if not write_all 1 fill
+ret false
+end
+put st 2 add bidx 1
+put st 1 0
+ret true
+end
+
+fn emit_zeros count ulong to bool
+rem0 = count
+while gt rem0 0 bound 4096
+fill = get st 1
+space = sub BLK_SZ fill
+take = rem0
+if gt take space
+take = space
+end
+for i ulong take bound 4096
+put blk add fill i 0
+end
+put st 1 add fill take
+put st 0 add get st 0 take
+rem0 = sub rem0 take
+if eq get st 1 BLK_SZ
+if not flush_blk
+ret false
+end
+end
+end
+ret true
+end
+
+fn stream_bytes count ulong to bool
+rem0 = count
+while gt rem0 0 bound 600000000
+fill = get st 1
+space = sub BLK_SZ fill
+take = rem0
+if gt take space
+take = space
+end
+r = read 0 blk fill take
+if le r 0
+ret false
+end
+put st 1 add fill ulong r
+put st 0 add get st 0 ulong r
+rem0 = sub rem0 ulong r
+if eq get st 1 BLK_SZ
+if not flush_blk
+ret false
+end
+end
+end
+ret true
+end
+
+fn hdr_hash to ulong
+h = FNV_OFF
+for i ulong sub HDR_SZ 32 bound 65536
+h = mul xor h ulong get hdr add 32 i FNV_PRM
+end
+ret xor xor xor h mul MAGIC 31 mul get st 3 131 get st 0
+end
+
+fn main to int
+put st 0 HDR_SZ
+put st 1 0
+put st 2 0
+put st 3 0
+for j ulong 64
+st0 = read_exact_rec 16
+if eq st0 0
+break
+end
+if ne st0 1
+ret 70
+end
+slot = get st 3
+if ge slot MAX_SLOTS
+ret 71
+end
+fd0 = get64_rec 0
+len0 = get64_rec 8
+off0 = get st 0
+if gt add off0 len0 0x20000000
+ret 72
+end
+if not stream_bytes len0
+ret 73
+end
+pad = and sub 4096 and len0 4095 4095
+if gt pad 0
+if not emit_zeros pad
+ret 74
+end
+end
+base = add 32 mul slot 32
+put64_hdr base fd0
+put64_hdr add base 8 off0
+put64_hdr add base 16 len0
+put64_hdr add base 24 0
+put st 3 add slot 1
+end
+if not flush_blk
+ret 75
+end
+put64_hdr 0 MAGIC
+put64_hdr 8 get st 3
+put64_hdr 16 get st 0
+put64_hdr 24 hdr_hash
+if not write_all 2 HDR_SZ
+ret 76
+end
+ret 0
+end

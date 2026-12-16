@@ -31,6 +31,11 @@ text nomode "AienOS requires EL2.\n"
 text faultel "AienOS EL2 exception.\n"
 const SCREEN0 ulong 0x43000000
 const DEPOSIT0 ulong 0x2000
+const RESREAD0 ulong 0x2200
+const RESCOPY0 ulong 0x2400
+const RESCHK0 ulong 0x2600
+const RES0 ulong 0x7a000000
+const RESLEN ulong 0x20000000
 const FULL0 ulong 0x35000000
 
 fn readin p ulong n ulong to bool
@@ -291,6 +296,12 @@ cmp0 0 111
 cond 0 VIRT0
 cmp0 0 367
 cond 0 DEPOSIT0
+cmp0 0 112
+cond 0 RESREAD0
+cmp0 0 113
+cond 0 RESCOPY0
+cmp0 0 114
+cond 0 RESCHK0
 ins 0x92800000
 ins 0xd69f03e0
 origin TX0
@@ -502,6 +513,114 @@ mov0 0 2
 ins 0xd69f03e0
 bulkmove VIRT0 2097152 add add BASE0 BODY0 get linkst 6 false
 bulkmove DEPOSIT0 1920032 SCREEN0 true
+origin RESREAD0
+cmp0 2 9
+cond 3 BAD0
+cmp0 2 4080
+cond 8 BAD0
+mov0 0 2
+loadmem true 3 1 0
+addimm 1 1 8
+ins 0xd1002042
+movk0 4 RESLEN
+ins 0xeb04007f
+cond 8 BAD0
+ins 0xcb030084
+ins 0xeb04005f
+cond 8 BAD0
+movk0 4 RES0
+ins 0x8b030083
+rtop = here
+ins 0x38401464
+ins 0x38001424
+ins 0xf1000442
+cond 1 rtop
+ins 0xd69f03e0
+origin RESCOPY0
+if ne get linkst 1 71
+go0 BAD0
+else
+cmp0 2 24
+cond 1 BAD0
+loadmem true 3 1 0
+loadmem true 5 1 8
+loadmem true 6 1 16
+cmp0 6 0
+cond 0 BAD0
+movk0 4 4194304
+ins 0xeb0400df
+cond 8 BAD0
+movk0 4 add IPA0 0xfc0000
+ins 0xeb04007f
+cond 3 BAD0
+movk0 4 add IPA0 FULL0
+ins 0xeb04007f
+cond 8 BAD0
+ins 0xcb030084
+ins 0xeb0400df
+cond 8 BAD0
+movk0 4 RESLEN
+ins 0xeb0400bf
+cond 8 BAD0
+ins 0xcb050084
+ins 0xeb0400df
+cond 8 BAD0
+movk0 4 sub IPA0 MEM0
+ins 0xcb040063
+movk0 4 RES0
+ins 0x8b050085
+ins 0xaa050064
+ins 0xf240089f
+unalbr = branchslot
+loop8 = here
+cmp0 6 8
+tailbr = branchslot
+ins 0xf84084a4
+ins 0xf8008464
+ins 0xd10020c6
+go0 loop8
+fix0 tailbr 3
+fix0 unalbr 1
+cmp0 6 0
+donebr = branchslot
+tail1 = here
+ins 0x384014a4
+ins 0x38001464
+ins 0xf10004c6
+cond 1 tail1
+fix0 donebr 0
+movk0 0 24
+ins 0xd69f03e0
+end
+origin RESCHK0
+cmp0 2 24
+cond 1 BAD0
+loadmem true 5 1 0
+loadmem true 6 1 8
+cmp0 6 0
+cond 0 BAD0
+movk0 4 1048576
+ins 0xeb0400df
+cond 8 BAD0
+movk0 4 RESLEN
+ins 0xeb0400bf
+cond 8 BAD0
+ins 0xcb050084
+ins 0xeb0400df
+cond 8 BAD0
+movk0 4 RES0
+ins 0x8b050085
+movk0 3 0xcbf29ce484222325
+movk0 4 0x00000100000001b3
+htop = here
+ins 0x384014a2
+ins 0xca020063
+ins 0x9b047c63
+ins 0xf10004c6
+cond 1 htop
+loadmem false 3 1 16
+movk0 0 24
+ins 0xd69f03e0
 end
 fn mutation to bool
 m = get linkst 1

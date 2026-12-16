@@ -9,7 +9,7 @@ TIMEOUT   ?= gtimeout
 SPARK     ?= spark
 AEGIS_BIN ?= ~/.local/bin/om3_aegis
 
-EL2_MODS      := el2link supervisor el1client
+EL2_MODS      := el2link supervisor el1client respack
 CLI_MODS      := kcindex decode devtree envelope lfcopy literal
 DARWIN_MODS   := darwin stream
 BOARD_MODS    := macboard storage vcpu vmfiles vmrestore macpilot turns
@@ -49,7 +49,7 @@ build/lowered/%.om: src/darwin/%.om
 	$(call LOWER_SCAN,$*,$<)
 
 verify-aegis: $(addprefix build/lowered/,$(addsuffix .om,$(EL2_MODS) $(CLI_MODS) $(DARWIN_MODS) $(BOARD_MODS)))
-	@echo "[PASS] All 18 OM-3 units passed OM3_AEGIS (COLD_PROVED) and omega-inspector scan --strict (CLEAN)."
+	@echo "[PASS] All 19 OM-3 units passed OM3_AEGIS (COLD_PROVED) and omega-inspector scan --strict (CLEAN)."
 
 build/el2link.bin: build/lowered/el2link.om
 	{ printf 'target a64macos\n'; cat $<; } | $(TIMEOUT) 60 $(OMC) > $@
@@ -81,8 +81,14 @@ build/macboard.raw: build/lowered/macboard.om build/ng_macos entitlements/hyperv
 	chmod +x $@
 	codesign -s - -f --entitlements entitlements/hypervisor.plist $@ 2>/dev/null
 
-build: build/el2link.bin build/supervisor.raw build/el1client.raw build/macboard.raw $(addprefix build/,$(addsuffix .bin,$(CLI_MODS) $(DARWIN_MODS)))
-	@echo "[PASS] Built EL2 linker, freestanding supervisor/el1client units, macboard, and CLI verifiers."
+build/guest.raw: src/guest/guest.om build/ng_aien3
+	{ printf 'om2 release\n'; grep -v '^@' $< | tail -n +2; } > build/guest.ng
+	{ printf '@ng front-ir\n'; cat build/guest.ng; } | $(TIMEOUT) 60 ./build/ng_aien3 > build/guest.front
+	{ printf '@ng opt\n'; cat build/guest.front; } | $(TIMEOUT) 60 ./build/ng_aien3 > build/guest.opt
+	{ printf '@ng a64 aien3\n'; cat build/guest.opt; } | $(TIMEOUT) 60 ./build/ng_aien3 > $@
+
+build: build/el2link.bin build/respack.bin build/supervisor.raw build/el1client.raw build/guest.raw build/macboard.raw $(addprefix build/,$(addsuffix .bin,$(CLI_MODS) $(DARWIN_MODS)))
+	@echo "[PASS] Built EL2 linker, AIENRES1 packer, freestanding supervisor/el1client/guest units, macboard, and CLI verifiers."
 
 test-el2: build/el2link.bin build/supervisor.raw build/el1client.raw
 	@mkdir -p build/logs
