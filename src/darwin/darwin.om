@@ -1,0 +1,1013 @@
+om3
+note AienOS Darwin compatibility. Bounded, non-native Mach-O execution. No host call forwarding.
+@region DarwinImage 1 0x51000000 135168
+@access DarwinImage 0 135168
+@region DarwinMemory 1 0x52000000 196608
+@access DarwinMemory 0 196608
+global da_file uchar 135168
+global da_ram uchar 196608
+global da_reg ulong 32
+global da_m ulong 48
+global da_out uchar 8192
+global da_err uchar 8192
+global da_arg uchar 1
+global da_stdin uchar 4096
+note Metadata 39 stdin size 40 consumed. Read only from the caller supplied buffer.
+const DA_BASE ulong 0x100000000
+const DA_STACK ulong 0x200000000
+const DA_ARG ulong 0x200010000
+const DA_SLOT ulong 0x200014000
+text da_code "__text"
+text da_got "__got"
+text da_stubs "__auth_stubs"
+text da_text "__TEXT"
+text da_data "__DATA"
+text da_const "__DATA_CONST"
+text da_link "__LINKEDIT"
+text da_lib "/usr/lib/libSystem.B.dylib"
+text da_getopt "_getopt"
+text da_optind "_optind"
+text da_exit "_exit"
+text da_puts "_puts"
+text da_fwrite "_fwrite"
+text da_ferror "_ferror"
+text da_fflush "_fflush"
+text da_stderr "___stderrp"
+text da_stdout "___stdoutp"
+text da_dirname "_dirname"
+text da_login "_getlogin"
+text da_tty "_ttyname"
+text da_user "aien"
+text da_stop "Darwin compatibility refused this operation.\n"
+note Metadata 0 slice offset 1 length 2 entry 3..4 text code 5 text extent 6..8 stub table 9..11 got table
+note 12..17 symtab string table indirect table pairs 18..19 zero data window 20 pc 21 status 22 exited 23 fault
+note 24 NZCV 25..26 stdout stderr sizes 27 argc 28 argument bytes 29 option cursor 30 instruction count 31 last pc 32 opcode
+fn da_fault n ulong to void
+if eq get da_m 23 0
+put da_m 23 n
+end
+end
+fn da_span p ulong n ulong limit ulong to bool
+if gt p limit
+ret false
+end
+ret le n sub limit p
+end
+fn da_word p ulong n ulong to ulong
+if not da_span p n get da_m 1
+da_fault 80
+ret 0
+end
+v = ulong 0
+for j ulong n bound 8
+v = or v shl ulong get da_file add add get da_m 0 p j mul j 8
+end
+ret v
+end
+fn da_u p ulong to ulong
+ret da_word p 4
+end
+fn da_be p ulong to ulong
+v = ulong 0
+for j ulong 4
+v = add shl v 8 da_word add p j 1
+end
+ret v
+end
+fn da_name p ulong s view uchar * to bool
+if not da_span p add len s 1 get da_m 1
+ret false
+end
+q = add get da_m 0 p
+for j ulong len s bound 64
+if ne get da_file add q j get s j
+ret false
+end
+end
+ret eq get da_file add q len s 0
+end
+fn da_slice n ulong to bool
+if or lt n 32 gt n 135168
+ret false
+end
+put da_m 1 n
+if ne da_be 0 0xcafebabe
+ret true
+end
+count = da_be 4
+if or gt count 16 gt add 8 mul count 20 n
+ret false
+end
+for j ulong count bound 16
+p = add 8 mul 20 j
+if eq da_be p 0x0100000c
+off = da_be add p 8
+size = da_be add p 12
+if lt off add 8 mul count 20
+ret false
+end
+if or lt size 32 not da_span off size n
+ret false
+end
+put da_m 0 off
+put da_m 1 size
+ret true
+end
+end
+ret false
+end
+fn da_inseg p ulong base ulong size ulong to bool
+low = da_word add p 24 8
+if lt base low
+ret false
+end
+ret da_span sub base low size da_word add p 48 8
+end
+fn da_section p ulong q ulong code bool ro bool to bool
+base = da_word add q 32 8
+size = da_word add q 40 8
+off = da_u add q 48
+if or ne base add DA_BASE off not da_span off size get da_m 1
+ret false
+end
+if not da_inseg p base size
+ret false
+end
+if and code da_name q da_code
+if or or ne get da_m 3 0 lt size 4 ne rem size 4 0
+ret false
+end
+put da_m 3 base
+put da_m 4 add base size
+end
+if and code da_name q da_stubs
+if ne da_u add q 72 16
+ret false
+end
+if or ne rem size 16 0 ne get da_m 6 0
+ret false
+end
+put da_m 6 base
+put da_m 7 add base size
+put da_m 8 da_u add q 68
+end
+if and ro da_name q da_got
+if or ne rem size 8 0 ne get da_m 9 0
+ret false
+end
+put da_m 9 base
+put da_m 10 add base size
+put da_m 11 da_u add q 68
+end
+ret true
+end
+fn da_sections p ulong count ulong code bool ro bool to bool
+for j ulong count bound 64
+q = add add p 72 mul j 80
+if not da_section p q code ro
+ret false
+end
+end
+ret true
+end
+fn da_segment p ulong size ulong to bool
+if lt size 72
+ret false
+end
+count = da_u add p 64
+if or gt count 64 ne size add 72 mul 80 count
+ret false
+end
+base = da_word add p 24 8
+vm = da_word add p 32 8
+off = da_word add p 40 8
+n = da_word add p 48 8
+if or or gt n vm gt vm 0x100000000 not da_span off n get da_m 1
+ret false
+end
+prot = da_u add p 60
+name = add p 8
+if da_name name da_text
+if or ne prot 5 ne base DA_BASE
+ret false
+end
+if or ne off 0 ne get da_m 5 0
+ret false
+end
+put da_m 5 n
+ret da_sections p count true false
+end
+if da_name name da_const
+if ne prot 3
+ret false
+end
+if or ne base add DA_BASE off lt off get da_m 5
+ret false
+end
+ret da_sections p count false true
+end
+if da_name name da_data
+if or ne prot 3 ne n 0
+ret false
+end
+if or lt base add DA_BASE get da_m 5 gt base 0x180000000
+ret false
+end
+if or gt vm 0x2000000 ne get da_m 19 0
+ret false
+end
+put da_m 19 add base vm
+if gt vm 65536
+base = sub add base vm 65536
+end
+put da_m 18 base
+ret true
+end
+if da_name name da_link
+ret eq prot 1
+end
+ret and eq prot 0 and eq n 0 eq count 0
+end
+fn da_command p ulong size ulong cmd ulong to bool
+if eq cmd 25
+ret da_segment p size
+end
+if eq cmd 0x80000028
+if or ne size 24 ne get da_m 2 0
+ret false
+end
+off = da_word add p 8 8
+if ge off get da_m 1
+ret false
+end
+put da_m 2 add DA_BASE off
+end
+if eq cmd 2
+if ne size 24
+ret false
+end
+for i ulong 4
+put da_m add i 12 da_u add add p 8 mul i 4
+end
+end
+if eq cmd 11
+if ne size 80
+ret false
+end
+put da_m 16 da_u add p 56
+put da_m 17 da_u add p 60
+end
+if eq cmd 12
+if or lt size 24 ne da_u add p 8 24
+ret false
+end
+if or lt size add 25 len da_lib not da_name add p 24 da_lib
+ret false
+end
+put da_m 35 add get da_m 35 1
+end
+if or or eq cmd 0x80000018 eq cmd 0x8000001f or eq cmd 0x80000023 eq cmd 32
+ret false
+end
+ret true
+end
+fn da_open n ulong to bool
+if not da_slice n
+ret false
+end
+if or or ne da_u 0 0xfeedfacf ne da_u 4 0x0100000c ne da_u 12 2
+ret false
+end
+count = da_u 16
+last = add 32 da_u 20
+if or gt count 128 gt last get da_m 1
+ret false
+end
+p = ulong 32
+for j ulong count bound 128
+if not da_span p 8 last
+ret false
+end
+size = da_u add p 4
+if or or lt size 8 ne rem size 8 0 not da_span p size last
+ret false
+end
+if not da_command p size da_u p
+ret false
+end
+p = add p size
+end
+if or or ne p last ne get da_m 35 1 ne get da_m 23 0
+ret false
+end
+entrypc = get da_m 2
+if or lt get da_m 3 add DA_BASE last ne rem entrypc 4 0
+ret false
+end
+if or lt entrypc get da_m 3 ge entrypc get da_m 4
+ret false
+end
+if and ne get da_m 6 0 lt get da_m 6 get da_m 4
+ret false
+end
+if not da_span get da_m 12 mul 16 get da_m 13 get da_m 1
+ret false
+end
+if not da_span get da_m 14 get da_m 15 get da_m 1
+ret false
+end
+ret da_span get da_m 16 mul 4 get da_m 17 get da_m 1
+end
+fn da_symbol i ulong to ulong
+if ge i get da_m 17
+ret 0
+end
+idx = da_u add get da_m 16 mul 4 i
+if ge idx get da_m 13
+ret 0
+end
+p = add get da_m 12 mul idx 16
+if ne and da_word add p 4 1 15 1
+ret 0
+end
+off = da_u p
+if ge off get da_m 15
+ret 0
+end
+s = add get da_m 14 off
+for j ulong 64
+if ge add j off get da_m 15
+ret 0
+end
+if eq da_word add s j 1 0
+ret s
+end
+end
+ret 0
+end
+fn da_ramoff ptr ulong n ulong to ulong
+if ge ptr DA_STACK
+q = sub ptr DA_STACK
+if da_span q n 131072
+ret add 65536 q
+end
+else
+if and ge ptr get da_m 18 da_span ptr n get da_m 19
+ret sub ptr get da_m 18
+end
+end
+da_fault 82
+ret 0
+end
+fn da_load ptr ulong n ulong to ulong
+if and ge ptr DA_BASE da_span ptr n add DA_BASE get da_m 5
+ret da_word sub ptr DA_BASE n
+end
+if and ge ptr get da_m 9 lt ptr get da_m 10
+if or ne n 8 ne rem ptr 8 0
+da_fault 82
+ret 0
+end
+sym = da_symbol add get da_m 11 div sub ptr get da_m 9 8
+if da_name sym da_stdout
+ret DA_SLOT
+end
+if da_name sym da_stderr
+ret add DA_SLOT 8
+end
+if da_name sym da_optind
+ret add DA_SLOT 16
+end
+da_fault 83
+ret 0
+end
+p = da_ramoff ptr n
+v = ulong 0
+for j ulong n bound 8
+v = or v shl ulong get da_ram add p j mul j 8
+end
+ret v
+end
+fn da_store ptr ulong n ulong v ulong to void
+p = da_ramoff ptr n
+if ne get da_m 23 0
+ret
+end
+for j ulong n bound 8
+put da_ram add p j uchar and shr v mul j 8 255
+end
+end
+fn da_len ptr ulong to ulong
+for j ulong 4096
+if eq da_load add ptr j 1 0
+ret j
+end
+end
+da_fault 84
+ret 0
+end
+fn da_send fd ulong ptr ulong n ulong to void
+if or lt fd 1 gt fd 2
+da_fault 85
+ret
+end
+p = get da_m add 24 fd
+if not da_span p n 8192
+da_fault 84
+ret
+end
+for j ulong n bound 8192
+v = uchar da_load add ptr j 1
+if eq fd 1
+put da_out add p j v
+else
+put da_err add p j v
+end
+end
+put da_m add 24 fd add p n
+end
+fn da_parent ptr ulong to ulong
+n = da_len ptr
+for j ulong 4096
+if le n 1
+break
+end
+if ne da_load add ptr sub n 1 1 47
+break
+end
+n = sub n 1
+end
+for j ulong 4096
+if eq n 0
+break
+end
+if eq da_load add ptr sub n 1 1 47
+break
+end
+n = sub n 1
+end
+destp = add DA_SLOT 128
+if eq n 0
+da_store destp 1 46
+da_store add destp 1 1 0
+ret destp
+end
+for j ulong 4096
+if le n 1
+break
+end
+if ne da_load add ptr sub n 1 1 47
+break
+end
+n = sub n 1
+end
+for j ulong n bound 4096
+da_store add destp j 1 da_load add ptr j 1
+end
+da_store add destp n 1 0
+ret destp
+end
+fn da_options to ulong
+i = get da_m 29
+if ge i get da_m 27
+ret 0xffffffff
+end
+p = da_load add DA_ARG mul i 8 8
+if ne da_load p 1 45
+ret 0xffffffff
+end
+n = da_len p
+if eq n 1
+ret 0xffffffff
+end
+if ne n 2
+da_fault 83
+ret 0
+end
+v = da_load add p 1 1
+put da_m 29 add i 1
+da_store add DA_SLOT 16 4 add i 1
+if eq v 45
+ret 0xffffffff
+end
+if and eq v 115 eq da_load get da_reg 2 1 115
+ret 115
+end
+da_fault 83
+ret 0
+end
+fn da_end v ulong to void
+put da_m 21 and v 255
+put da_m 22 1
+end
+fn da_service sym ulong to ulong
+v = get da_reg 0
+if eq sym 0
+da_fault 83
+ret 0
+end
+if da_name sym da_exit
+da_end v
+ret 0
+end
+if da_name sym da_puts
+da_send 1 v da_len v
+da_send 1 add DA_SLOT 32 1
+ret 0
+end
+if da_name sym da_dirname
+ret da_parent v
+end
+if da_name sym da_getopt
+ret da_options
+end
+if da_name sym da_login
+ret add DA_SLOT 64
+end
+if and da_name sym da_tty eq v 0
+ret 0
+end
+if or da_name sym da_ferror da_name sym da_fflush
+if or eq v 1 eq v 2
+ret 0
+end
+end
+if da_name sym da_fwrite
+if and le get da_reg 1 8192 le get da_reg 2 8192
+da_send get da_reg 3 v mul get da_reg 1 get da_reg 2
+ret get da_reg 2
+end
+end
+da_fault 83
+ret 0
+end
+fn da_receive to void
+if ne get da_reg 0 0
+da_fault 85
+ret
+end
+p = get da_m 40
+size = get da_m 39
+if or gt size 4096 gt p size
+da_fault 84
+ret
+end
+n = get da_reg 2
+if gt n sub size p
+n = sub size p
+end
+if ne n 0
+q = da_ramoff get da_reg 1 n
+if ne get da_m 23 0
+ret
+end
+for j ulong n bound 4096
+put da_ram add q j get da_stdin add p j
+end
+put da_m 40 add p n
+end
+put da_reg 0 n
+put da_m 24 and get da_m 24 13
+end
+fn da_sys to void
+num = get da_reg 16
+if eq num 1
+da_end get da_reg 0
+ret
+end
+if eq num 3
+da_receive
+ret
+end
+if eq num 4
+da_send get da_reg 0 get da_reg 1 get da_reg 2
+put da_reg 0 get da_reg 2
+put da_m 24 and get da_m 24 13
+ret
+end
+da_fault 85
+end
+fn da_reset to void
+for i ulong 48
+put da_m i 0
+end
+for i ulong 32
+put da_reg i 0
+end
+for i ulong 196608
+put da_ram i 0
+end
+put da_m 29 1
+da_store DA_SLOT 8 1
+da_store add DA_SLOT 8 8 2
+da_store add DA_SLOT 16 4 1
+da_store add DA_SLOT 32 1 10
+for j ulong len da_user bound 16
+da_store add add DA_SLOT 64 j 1 ulong get da_user j
+end
+end
+fn da_argbyte v uchar to bool
+nargs = get da_m 27
+k = get da_m 28
+if or ge k 8192 ge nargs 32
+ret false
+end
+if eq k get da_m 36
+da_store add DA_ARG mul nargs 8 8 add add DA_ARG 512 k
+end
+put da_ram add 131584 k v
+put da_m 28 add k 1
+if eq v 0
+put da_m 27 add nargs 1
+put da_m 36 add k 1
+end
+ret true
+end
+fn da_bits ins ulong off ulong mask ulong to ulong
+ret and shr ins off mask
+end
+fn da_sx v ulong top ulong to ulong
+ret sub xor v top top
+end
+fn da_mask ins ulong to ulong
+if lt ins 0x80000000
+ret 0xffffffff
+end
+ret not ulong 0
+end
+fn da_r idx ulong to ulong
+if eq idx 31
+ret 0
+end
+ret get da_reg idx
+end
+fn da_w ins ulong v ulong to void
+d = and ins 31
+if ne d 31
+put da_reg d and v da_mask ins
+end
+end
+fn da_cond c ulong to bool
+f = get da_m 24
+z = ne and f 4 0
+carry = ne and f 2 0
+same = eq and f 1 shr f 3
+if eq c 0
+ret z
+end
+if eq c 1
+ret not z
+end
+if eq c 2
+ret carry
+end
+if eq c 3
+ret not carry
+end
+if eq c 8
+ret and carry not z
+end
+if eq c 9
+ret or z not carry
+end
+if eq c 10
+ret same
+end
+if eq c 11
+ret not same
+end
+if eq c 12
+ret and same not z
+end
+if eq c 13
+ret or z not same
+end
+da_fault 86
+ret false
+end
+fn da_flags a ulong b ulong v ulong ins ulong to void
+signbit = xor da_mask ins shr da_mask ins 1
+f = ulong 0
+if eq v 0
+f = 4
+end
+if ne and v signbit 0
+f = or f 8
+end
+if ne and ins 0x40000000 0
+if ge a b
+f = or f 2
+end
+if ne and signbit and xor a b xor a v 0
+f = or f 1
+end
+else
+if lt v a
+f = or f 2
+end
+if ne and signbit and not xor a b xor a v 0
+f = or f 1
+end
+end
+put da_m 24 f
+end
+fn da_math ins ulong lhs ulong rhs ulong has_sp bool to void
+a = and lhs da_mask ins
+b = and rhs da_mask ins
+v = add a b
+if ne and ins 0x40000000 0
+v = sub a b
+end
+v = and v da_mask ins
+if ne and ins 0x20000000 0
+da_flags a b v ins
+else
+if and has_sp eq and ins 31 31
+put da_reg 31 v
+end
+end
+da_w ins v
+end
+fn da_pair ins ulong to void
+rn = da_bits ins 5 31
+v = get da_reg rn
+addr = add v mul 8 da_sx da_bits ins 15 127 64
+da_store addr 8 da_r and ins 31
+da_store add addr 8 8 da_r da_bits ins 10 31
+if ne and ins 0x800000 0
+put da_reg rn addr
+end
+end
+fn da_move ins ulong to void
+rn = da_bits ins 5 31
+addr = get da_reg rn
+scale = shr ins 30
+n = shl ulong 1 scale
+addr = add addr mul n da_bits ins 10 4095
+op = da_bits ins 22 3
+if eq op 0
+da_store addr n da_r and ins 31
+ret
+end
+v = da_load addr n
+if eq op 1
+if ne and ins 31 31
+put da_reg and ins 31 v
+end
+ret
+end
+if eq and ins 0xffc00000 0xb9800000
+if ne and ins 31 31
+put da_reg and ins 31 da_sx v 0x80000000
+end
+ret
+end
+da_fault 86
+end
+fn da_select ins ulong to void
+v = da_r da_bits ins 5 31
+if not da_cond da_bits ins 12 15
+v = da_r da_bits ins 16 31
+if ne and ins 0x40000000 0
+v = not v
+end
+if ne and ins 1024 0
+v = add v 1
+end
+end
+da_w ins v
+end
+fn da_branch ins ulong pc ulong to bool
+if eq and ins 0x7c000000 0x14000000
+if ge ins 0x80000000
+put da_reg 30 add pc 4
+end
+put da_m 20 add pc mul 4 da_sx and ins 0x3ffffff 0x2000000
+ret true
+end
+if eq and ins 0xff000010 0x54000000
+if da_cond and ins 15
+put da_m 20 add pc mul 4 da_sx da_bits ins 5 0x7ffff 0x40000
+end
+ret true
+end
+if eq and ins 0x7e000000 0x34000000
+v = and da_r and ins 31 da_mask ins
+if eq ne v 0 ne and ins 0x1000000 0
+put da_m 20 add pc mul 4 da_sx da_bits ins 5 0x7ffff 0x40000
+end
+ret true
+end
+if eq and ins 0x7e000000 0x36000000
+bitno = add da_bits ins 19 31 mul 32 shr ins 31
+v = da_bits da_r and ins 31 bitno 1
+if eq v da_bits ins 24 1
+put da_m 20 add pc mul 4 da_sx da_bits ins 5 16383 8192
+end
+ret true
+end
+ret false
+end
+fn da_exec ins ulong pc ulong to void
+if eq ins 0xd65f03c0
+if eq get da_reg 30 0
+da_end get da_reg 0
+else
+put da_m 20 get da_reg 30
+end
+ret
+end
+if eq ins 0xd503237f
+note No native pointers. Remember prologue entry, and never execute an authenticated return as an ordinary return.
+put da_m 38 add get da_m 38 1
+ret
+end
+if eq ins 0xd4001001
+da_sys
+ret
+end
+if da_branch ins pc
+ret
+end
+if eq and ins 0x9f000000 0x90000000
+imm = add mul 4 da_bits ins 5 0x7ffff da_bits ins 29 3
+da_w ins add and pc not ulong 4095 mul 4096 da_sx imm 0x100000
+ret
+end
+if eq and ins 0x7f800000 0x52800000
+da_w ins shl da_bits ins 5 65535 mul 16 da_bits ins 21 3
+ret
+end
+if eq and ins 0x7fe0ffe0 0x2a0003e0
+da_w ins da_r da_bits ins 16 31
+ret
+end
+if eq and ins 0x7fe0fc00 0x0a000000
+da_w ins and da_r da_bits ins 5 31 da_r da_bits ins 16 31
+ret
+end
+if eq and ins 0x3fe00800 0x1a800000
+da_select ins
+ret
+end
+if eq and ins 0xff400000 0xa9000000
+da_pair ins
+ret
+end
+if eq and ins 0x3f000000 0x39000000
+da_move ins
+ret
+end
+rn = da_bits ins 5 31
+if eq and ins 0x1f800000 0x11000000
+da_math ins get da_reg rn shl da_bits ins 10 4095 mul 12 da_bits ins 22 1 true
+ret
+end
+if eq and ins 0x1fe00000 0x0b000000
+da_math ins da_r rn shl da_r da_bits ins 16 31 da_bits ins 10 63 false
+ret
+end
+if eq and ins 0xffe0fc00 0xeb206000
+da_math ins get da_reg rn da_r da_bits ins 16 31 true
+ret
+end
+da_fault 86
+end
+fn da_step to void
+pc = get da_m 20
+put da_m 31 pc
+if and ge pc get da_m 6 lt pc get da_m 7
+off = sub pc get da_m 6
+if ne rem off 16 0
+da_fault 87
+ret
+end
+sym = da_symbol add get da_m 8 div off 16
+result = da_service sym
+put da_reg 0 result
+put da_m 20 get da_reg 30
+put da_m 34 add get da_m 34 1
+ret
+end
+if or or lt pc get da_m 3 ge pc get da_m 4 ne rem pc 4 0
+da_fault 87
+ret
+end
+ins = da_u sub pc DA_BASE
+put da_m 32 ins
+put da_m 20 add pc 4
+da_exec ins pc
+end
+fn da_run n ulong to ulong
+if not da_open n
+ret 80
+end
+put da_m 20 get da_m 2
+put da_reg 0 get da_m 27
+put da_reg 1 DA_ARG
+put da_reg 31 DA_ARG
+for j ulong 100000
+put da_m 30 add j 1
+da_step
+if ne get da_m 23 0
+ret get da_m 23
+end
+if ne get da_m 22 0
+ret 0
+end
+end
+ret 88
+end
+fn da_num v ulong to void
+buf = new uchar 24 0
+p = ulong 23
+put buf p 10
+for j ulong 20
+p = sub p 1
+put buf p uchar add 48 rem v 10
+v = div v 10
+if eq v 0
+break
+end
+end
+rc = write 2 buf p sub 24 p
+end
+fn main to int
+da_reset
+if ne read 0 da_arg 0 1 1
+ret 78
+end
+count = ulong get da_arg 0
+if ge count 128
+count = sub count 128
+if ne read 0 da_arg 0 1 1
+ret 78
+end
+size = ulong get da_arg 0
+if ne read 0 da_arg 0 1 1
+ret 78
+end
+size = add size mul 256 ulong get da_arg 0
+if gt size 4096
+ret 78
+end
+for i ulong size bound 4096
+if ne read 0 da_stdin i 1 1
+ret 78
+end
+end
+put da_m 39 size
+end
+if or eq count 0 gt count 32
+ret 78
+end
+for j ulong 8192
+if ne read 0 da_arg 0 1 1
+ret 78
+end
+if not da_argbyte get da_arg 0
+ret 78
+end
+if eq get da_m 27 count
+break
+end
+end
+if ne get da_m 27 count
+ret 78
+end
+n = ulong 0
+while lt n 135168 bound 135168
+rc = read 0 da_file n sub 135168 n
+if lt rc 0
+ret 79
+end
+if eq rc 0
+break
+end
+n = add n ulong rc
+end
+if eq n 135168
+ret 79
+end
+failure = da_run n
+if ne failure 0
+a = write 2 da_stop 0 len da_stop
+da_num failure
+da_num get da_m 31
+da_num get da_m 32
+ret int failure
+end
+if ne get da_m 25 0
+a = write 1 da_out 0 get da_m 25
+if ne a long get da_m 25
+ret 89
+end
+end
+if ne get da_m 26 0
+a = write 2 da_err 0 get da_m 26
+if ne a long get da_m 26
+ret 89
+end
+end
+ret int get da_m 21
+end

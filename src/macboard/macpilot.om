@@ -1,0 +1,425 @@
+om3
+note In-process AppKit and Grand Central Dispatch. Every register buffer is per invocation.
+text sy_dq "dispatch_get_global_queue"
+text sy_ap "dispatch_apply_f"
+text sy_async "dispatch_async_f"
+text sy_wait "dispatch_semaphore_wait"
+text sy_make "dispatch_semaphore_create"
+text sy_signal "dispatch_semaphore_signal"
+text sy_thread "pthread_main_np"
+text sy_pid "getpid"
+text sy_w "write"
+text sy_clock "clock_gettime_nsec_np"
+text sy_mem "memcpy"
+text sy_env "getenv"
+global ioFn ulong 16
+
+note Objective-C transport. Names are copied into invocation-local buffers and no transient view escapes.
+@region appRegisters 1 0x24000000 128
+@access appRegisters 0 128
+global rt ulong 64
+text ap_path "/System/Library/Frameworks/AppKit.framework/AppKit"
+text a_getclass "objc_getClass"
+text a_selector "sel_registerName"
+text a_msg "objc_msgSend"
+text a_pool "objc_autoreleasePoolPush"
+text a_drain "objc_autoreleasePoolPop"
+text a_strlen "strnlen"
+text ns_app "NSApplication"
+text ns_string "NSString"
+text ns_url "NSURL"
+text sl_shared "sharedApplication"
+text sl_retain "retain"
+text sl_release "release"
+text sl_utf8 "UTF8String"
+text sl_from "stringWithUTF8String:"
+text sl_append "stringByAppendingString:"
+text sl_pathurl "fileURLWithPath:"
+text sl_eqstr "isEqualToString:"
+global signals uchar 24576
+text am_date "NSDate"
+text v_space " "
+text obs_loop "NSRunLoop"
+text obs_mainloop "mainRunLoop"
+text obs_turn "runUntilDate:"
+text obs_short "dateWithTimeIntervalSinceNow:"
+text scq_block "_NSConcreteGlobalBlock"
+text hd_home "NSHomeDirectory"
+text ip_url "URL"
+text ny_how "description"
+note Mac compatibility workspace. The restore operation reads a local IPSW or the Apple catalog.
+global vm_desc uchar 32
+global vm_lit uchar 160
+global vm_state ulong 128
+text vm_framework "/System/Library/Frameworks/Virtualization.framework/Virtualization"
+text vm_platform "VZVirtualMachine"
+text vm_supported "isSupported"
+text vm_image "VZMacOSRestoreImage"
+text vm_query "fetchLatestSupportedWithCompletionHandler:"
+text vm_from "loadFileURL:completionHandler:"
+text vm_best "mostFeaturefulSupportedConfiguration"
+text vm_hardware "hardwareModel"
+text vm_build "buildVersion"
+text vm_min_cpu "minimumSupportedCPUCount"
+text vm_min_ram "minimumSupportedMemorySize"
+text vm_absolute "absoluteString"
+text vm_error "localizedDescription"
+text vm_line "\n"
+text vm_unsup "Host virtualization unavailable.\n"
+text vm_noimage "No usable restore image.\n"
+text vm_ok "Supported Mac guest. Minimum vCPUs and RAM in bytes follow.\n"
+text vm_expire "AienOS timed out waiting for the platform.\n"
+text vm_media "/Library/Application Support/AienOS/MacPlatform-08/media/Restore.ipsw"
+text vm_local "AIEN_RESTORE_LOCAL"
+fn be64 a edit uchar * p ulong v ulong to void
+for j ulong 8
+put a add p j uchar and shr v mul j 8 255
+end
+end
+fn le64 a view uchar * p ulong to ulong
+v = ulong 0
+for j ulong 8
+v = or v shl ulong get a add p j mul j 8
+end
+ret v
+end
+fn mcall f ulong a ulong b ulong c ulong d ulong to ulong
+r = new uchar 128 0
+be64 r 0 a
+be64 r 8 b
+be64 r 16 c
+be64 r 24 d
+ret bitcast ulong libcall f r 0 128
+end
+fn textarg f ulong first ulong s view uchar * to ulong
+tmp = new uchar 512 0
+n = len s
+if ge n 512
+ret 0
+end
+for j ulong n bound 512
+put tmp j get s j
+end
+ptr = ulong libptr tmp 0 512
+if eq first 0
+ret mcall f ptr 0 0 0
+end
+ret mcall f first ptr 0 0
+end
+fn osfn s view uchar * to ulong
+ret textarg ulong libfn int 1 18446744073709551614 s
+end
+fn io_init to bool
+put ioFn 0 osfn sy_dq
+put ioFn 1 osfn sy_ap
+put ioFn 2 osfn sy_async
+put ioFn 3 osfn sy_wait
+put ioFn 4 osfn sy_make
+put ioFn 5 osfn sy_signal
+put ioFn 6 osfn sy_thread
+put ioFn 7 osfn sy_pid
+put ioFn 8 osfn sy_w
+put ioFn 9 osfn sy_clock
+put ioFn 10 osfn sy_mem
+put ioFn 11 osfn sy_env
+for j ulong 12
+if eq get ioFn j 0
+ret false
+end
+end
+put ioFn 12 mcall get ioFn 0 0 0 0 0
+ret ne get ioFn 12 0
+end
+fn sayline s view uchar * to void
+buf = new uchar 4096 0
+n = len s
+if gt n 4096
+ret
+end
+for j ulong n bound 4096
+put buf j get s j
+end
+retcode = mcall get ioFn 8 1 ulong libptr buf 0 n n 0
+end
+fn clockms to ulong
+ret div mcall get ioFn 9 6 0 0 0 1000000
+end
+
+fn framework name view uchar * to ulong
+buf = new uchar 512 0
+n = len name
+if ge n 512
+ret 0
+end
+for j ulong n bound 512
+put buf j get name j
+end
+ret mcall ulong libfn int 0 ulong libptr buf 0 512 2 0 0
+end
+fn cls name view uchar * to ulong
+ret textarg get rt 0 0 name
+end
+fn sel name view uchar * to ulong
+ret textarg get rt 1 0 name
+end
+fn envset key view uchar * to bool
+ret ne textarg get ioFn 11 0 key 0
+end
+fn send0 obj ulong key view uchar * to ulong
+ret mcall get rt 2 obj sel key 0 0
+end
+fn send1 obj ulong key view uchar * x ulong to ulong
+ret mcall get rt 2 obj sel key x 0
+end
+fn send2 obj ulong key view uchar * x ulong y ulong to ulong
+ret mcall get rt 2 obj sel key x y
+end
+fn send3 obj ulong key view uchar * x ulong y ulong z ulong to ulong
+r = new uchar 128 0
+be64 r 0 obj
+be64 r 8 sel key
+be64 r 16 x
+be64 r 24 y
+be64 r 32 z
+ret bitcast ulong libcall get rt 2 r 0 128
+end
+fn set1 obj ulong key view uchar * x ulong to void
+ok = send1 obj key x
+end
+fn cmd0 obj ulong key view uchar * to void
+ok = send0 obj key
+end
+fn real1 obj ulong key view uchar * x f64 y ulong to ulong
+r = new uchar 128 0
+be64 r 0 obj
+be64 r 8 sel key
+be64 r 16 y
+be64 r 64 bitcast ulong x
+ret bitcast ulong libcall get rt 2 r 0 128
+end
+fn setreal obj ulong key view uchar * x f64 to void
+ok = real1 obj key x 0
+end
+fn ns s view uchar * to ulong
+buf = new uchar 4096 0
+n = len s
+if gt n 4095
+ret 0
+end
+for j ulong n bound 4096
+put buf j get s j
+end
+ret mcall get rt 2 get rt 12 get rt 13 ulong libptr buf 0 4096 0
+end
+fn copyutf obj ulong dst edit uchar * to ulong
+buf = new uchar 16384 0
+if eq obj 0
+ret 0
+end
+n = len dst
+if or eq n 0 gt n 16384
+ret 0
+end
+ptr = send0 obj sl_utf8
+if eq ptr 0
+ret 0
+end
+size = mcall get rt 9 ptr n 0 0
+if ge size n
+ret 0
+end
+got = mcall get ioFn 10 ulong libptr buf 0 n ptr size 0
+for i ulong size bound 16384
+put dst i get buf i
+end
+put dst size 0
+ret size
+end
+fn ns_same a ulong b ulong to bool
+ret and ne a 0 ne send1 a sl_eqstr b 0
+end
+fn keep obj ulong to ulong
+ret send0 obj sl_retain
+end
+fn drop_obj obj ulong to void
+if ne obj 0
+cmd0 obj sl_release
+end
+end
+fn pool_push to ulong
+ret mcall get rt 6 0 0 0 0
+end
+fn pool_exit poolid ulong to void
+r = mcall get rt 7 poolid 0 0 0
+end
+fn acquire slot ulong to ulong
+if ge slot 192
+exit 97
+end
+ret mcall ulong libfn int 18 ulong libptr signals mul slot 128 8 0 0 0
+end
+fn publish slot ulong v ulong to void
+if ge slot 192
+exit 97
+end
+ok = mcall ulong libfn int 19 ulong libptr signals mul slot 128 8 v 0 0
+end
+fn os_copy dst ulong src ulong n ulong to void
+if ne n 0
+ok = mcall get ioFn 10 dst src n 0
+end
+end
+fn v_decimal n ulong to void
+digitsbuf = new uchar 24 0
+pos = ulong 23
+num = n
+for k ulong 20
+pos = sub pos 1
+put digitsbuf pos uchar add rem num 10 48
+num = div num 10
+if eq num 0
+break
+end
+end
+rc = mcall get ioFn 8 1 ulong libptr digitsbuf pos sub 23 pos sub 23 pos 0
+sayline v_space
+end
+fn scq_spin to void
+set1 send0 cls obs_loop obs_mainloop obs_turn real1 cls am_date obs_short 0.040f64 0
+end
+fn vm_say val ulong to void
+buf = new uchar 4096 0
+n = copyutf val buf
+if gt n 0
+rc = mcall get ioFn 8 1 ulong libptr buf 0 n n 0
+end
+sayline vm_line
+end
+fn vm_path suffix view uchar * to ulong
+home = mcall osfn hd_home 0 0 0 0
+ret send1 home sl_append ns suffix
+end
+fn vm_file pathid ulong to ulong
+ret send1 cls ns_url sl_pathurl pathid
+end
+fn vm_ready to bool
+if eq framework vm_framework 0
+ret false
+end
+ret ne send0 cls vm_platform vm_supported 0
+end
+fn vm_block idx ulong to ulong
+desc = new uchar 32 0
+blk = new uchar 32 0
+isa = osfn scq_block
+if or eq isa 0 ge idx 5
+ret 0
+end
+if eq get vm_state 0 0
+be64 desc 8 32
+os_copy ulong libptr vm_desc 0 32 ulong libptr desc 0 32 32
+put vm_state 0 1
+end
+if eq get vm_state add 1 idx 0
+be64 blk 0 isa
+be64 blk 8 268435456
+be64 blk 16 ulong libfn int 12
+be64 blk 24 ulong libptr vm_desc 0 32
+os_copy ulong libptr vm_lit mul 32 idx 32 ulong libptr blk 0 32 32
+put vm_state add 1 idx 1
+end
+ret ulong libptr vm_lit mul 32 idx 32
+end
+fn vm_reply a ulong b ulong c ulong to bool
+if eq a ulong libptr vm_lit 0 32
+publish 160 keep b
+publish 161 keep c
+publish 162 1
+ret true
+end
+ret false
+end
+fn vm_wait slot ulong budget ulong to bool
+start = clockms
+while eq acquire slot 0 bound 10000000
+if gt sub clockms start budget
+sayline vm_expire
+ret false
+end
+pool = pool_push
+scq_spin
+pool_exit pool
+end
+ret true
+end
+fn vm_restore localfile bool to ulong
+cb = vm_block 0
+if eq cb 0
+ret 0
+end
+publish 162 0
+if localfile
+url = vm_file vm_path vm_media
+rc = send2 cls vm_image vm_from url cb
+else
+set1 cls vm_image vm_query cb
+end
+if not vm_wait 162 90000
+ret 0
+end
+if ne acquire 161 0
+vm_say send0 acquire 161 ny_how
+ret 0
+end
+imageid = acquire 160
+req = send0 imageid vm_best
+if or eq req 0 eq send0 imageid vm_supported 0
+sayline vm_noimage
+ret 0
+end
+sayline vm_ok
+v_decimal send0 req vm_min_cpu
+v_decimal send0 req vm_min_ram
+sayline vm_line
+vm_say send0 imageid vm_build
+vm_say send0 send0 imageid ip_url vm_absolute
+ret imageid
+end
+fn libback k ulong a ulong b ulong c ulong d ulong e ulong to ulong
+if eq k 10
+ok = vm_reply a b c
+end
+ret 0
+end
+fn vm_init to bool
+if not io_init
+ret false
+end
+if eq framework ap_path 0
+ret false
+end
+put rt 0 osfn a_getclass
+put rt 1 osfn a_selector
+put rt 2 osfn a_msg
+put rt 6 osfn a_pool
+put rt 7 osfn a_drain
+put rt 9 osfn a_strlen
+put rt 11 pool_push
+put rt 12 cls ns_string
+put rt 13 sel sl_from
+put rt 14 send0 cls ns_app sl_shared
+ret ne get rt 14 0
+end
+fn main to int
+if not vm_init
+ret 90
+end
+if not vm_ready
+sayline vm_unsup
+ret 91
+end
+if eq vm_restore envset vm_local 0
+ret 92
+end
+ret 0
+end

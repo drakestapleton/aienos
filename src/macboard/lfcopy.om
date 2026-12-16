@@ -1,0 +1,81 @@
+om3
+note AienOS read-only IM4P envelope reader for the J413 and VMA2 restore profiles.
+note Input is a mode byte followed by one DER envelope. Raw bytes never become executable.
+@region Envelope 1 0x33800000 65536
+@access Envelope 0 65536
+note Streaming decoder for Apple LZFSE v2 blocks inside the two restore image payload types.
+note Four interleaved literal states. Three sequence states. Ring carries history between blocks.
+note Bit cursor positions always count from the start of blk and can never borrow from another stream.
+@region Compressed 1 0x33810000 131080
+@access Compressed 0 131080
+@region History 1 0x33900000 262144
+@access History 0 262144
+global blk uchar 131080
+global ring uchar 262144
+global literals uchar 40000
+global codes ulong 360
+global sym ulong 1408
+global widths ulong 1408
+global deltas ulong 1408
+global extra ulong 1408
+global bases ulong 1408
+global lanes ulong 8
+global cursor ulong 20
+text unpacked "bvx-"
+global hd uchar 65536
+global ptrs ulong 20
+text payload "IM4P"
+text kernel "krnl"
+text tree "dtre"
+text version2 "bvx2"
+text stop2 "bvx$"
+fn lf_flush n ulong to bool
+i = ulong 0
+while lt i n bound 262144
+r = write 1 ring i sub n i
+if le r 0
+ret false
+end
+i = add i ulong r
+end
+ret true
+end
+fn lf_emit c uchar to bool
+i = get cursor 4
+put ring and i 262143 c
+i = add i 1
+put cursor 4 i
+if eq and i 262143 0
+ret lf_flush 262144
+end
+ret true
+end
+fn lf_copy curr ulong l ulong m ulong distance ulong to int
+for j ulong l bound 315
+if not lf_emit get literals add curr j
+ret 91
+end
+end
+if and gt m 0 or eq distance 0 gt distance get cursor 4
+ret 92
+end
+for j ulong m bound 2359
+idx = and sub get cursor 4 distance 262143
+if not lf_emit get ring idx
+ret 91
+end
+end
+ret 0
+end
+
+fn main to int
+put literals 0 65
+v = lf_copy 0 1 3 1
+if ne v 0
+ret v
+end
+if not lf_flush get cursor 4
+ret 87
+end
+ret lf_copy 0 0 1 5
+end

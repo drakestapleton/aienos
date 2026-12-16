@@ -1,0 +1,348 @@
+om3
+note Parse the Apple device tree used by the two local macOS platforms. Depth first, with explicit child budgets.
+note Only board, device and bus descriptions are selected. Factory replacement strings are left unresolved.
+@region AppleTree 1 0x33a00000 1048576
+@access AppleTree 0 1048576
+global treebuf uchar 1048576
+global dt ulong 16
+global children ulong 64
+global names ulong 64
+global props ulong 16
+global ids ulong 4096
+global pcount ulong 4096
+text aname "name"
+text acompat "compatible"
+text atarget "target-type"
+text amodel "model"
+text areg "reg"
+text aint "interrupts"
+text arange "ranges"
+text adevice "device_type"
+text arom "device-tree"
+text aapple "VMA2MACOS"
+text aair "J413"
+text aarm "VirtualMac2,1"
+text auser "Mac14,2"
+text ainfo "board"
+text anode "node"
+text astats "total"
+text aregs "reg="
+text airqs "irq="
+text aranges "ranges="
+text aclass "class="
+text akinds "matches="
+global zbuf uchar 32
+text znums "0123456789abcdef"
+text ztab "\t"
+text zeol "\n"
+text zspace " "
+text zslash "/"
+text zdot "."
+fn ztext s view uchar * to void
+if ne write 1 s 0 len s long len s
+exit 69
+end
+end
+fn zhex v ulong n ulong to void
+for i ulong n bound 16
+put zbuf sub sub n 1 i get znums and v 15
+v = shr v 4
+end
+if ne write 1 zbuf 0 n long n
+exit 69
+end
+end
+fn znum v ulong to void
+i = ulong 32
+while ge i 12 bound 21
+i = sub i 1
+put zbuf i uchar add 48 rem v 10
+v = div v 10
+if eq v 0
+if ne write 1 zbuf i sub 32 i long sub 32 i
+exit 69
+end
+ret
+end
+end
+exit 68
+end
+fn ad_read to bool
+n = ulong 0
+if ne read 0 treebuf 0 1 1
+ret false
+end
+put dt 7 ulong get treebuf 0
+while lt n 1048576 bound 1048576
+cnt = read 0 treebuf n sub 1048576 n
+if lt cnt 0
+ret false
+end
+if eq cnt 0
+put dt 0 n
+ret ge n 44
+end
+n = add n ulong cnt
+end
+ret false
+end
+fn ad_u32 p ulong to ulong
+v = ulong 0
+for i ulong 4
+v = or v shl ulong get treebuf add p i mul i 8
+end
+ret v
+end
+fn ad_str p ulong n ulong s view uchar * to bool
+if le n len s
+ret false
+end
+for i ulong len s bound 64
+if ne get s i get treebuf add p i
+ret false
+end
+end
+ret eq get treebuf add p len s 0
+end
+fn ad_length p ulong to ulong
+ret and ad_u32 add p 32 0x00ffffff
+end
+fn ad_select p ulong to ulong
+if ad_str p 32 aname
+ret 1
+end
+if ad_str p 32 acompat
+ret 2
+end
+if ad_str p 32 atarget
+ret 3
+end
+if ad_str p 32 amodel
+ret 4
+end
+if ad_str p 32 areg
+ret 5
+end
+if ad_str p 32 aint
+ret 6
+end
+if ad_str p 32 arange
+ret 7
+end
+if ad_str p 32 adevice
+ret 8
+end
+ret 0
+end
+fn ad_valid p ulong to bool
+for i ulong 32
+v = get treebuf add p i
+if eq v 0
+ret ne i 0
+end
+if or lt v 32 gt v 126
+ret false
+end
+end
+ret false
+end
+fn ad_props cnt ulong to bool
+for i ulong 16
+put props i 0
+end
+p = get dt 1
+for j ulong cnt bound 2048
+if gt add p 36 get dt 0
+ret false
+end
+if not ad_valid p
+ret false
+end
+n = ad_length p
+key = ad_select p
+if ne key 0
+if ne get props key 0
+ret false
+end
+put props key p
+end
+p = add add p 36 and add n 3 0xfffffffc
+if gt p get dt 0
+ret false
+end
+end
+put dt 1 p
+put dt 3 add get dt 3 cnt
+ret ne get props 1 0
+end
+fn ad_property p ulong s view uchar * to bool
+if eq p 0
+ret false
+end
+ret ad_str add p 36 ad_length p s
+end
+fn ad_identify to bool
+if not ad_property get props 1 arom
+ret false
+end
+if eq get dt 7 86
+ret and ad_property get props 3 aapple ad_property get props 4 aarm
+end
+if eq get dt 7 74
+ret and ad_property get props 3 aair ad_property get props 4 auser
+end
+ret false
+end
+fn ad_find to int
+put children 0 1
+depth = ulong 0
+idx = ulong 0
+while lt idx 4096 bound 4096
+p = get dt 1
+if gt add p 8 get dt 0
+ret 71
+end
+num = ad_u32 p
+child = ad_u32 add p 4
+if or or eq num 0 gt num 2048 gt child 4095
+ret 72
+end
+put dt 1 add p 8
+if not ad_props num
+ret 73
+end
+if eq idx 0
+if not ad_identify
+ret 74
+end
+end
+put ids idx p
+put pcount idx depth
+idx = add idx 1
+put children depth sub get children depth 1
+if gt child 0
+depth = add depth 1
+if ge depth 64
+ret 75
+end
+put children depth child
+else
+while eq get children depth 0 bound 64
+if eq depth 0
+if ne get dt 0 get dt 1
+ret 76
+end
+put dt 2 idx
+ret 0
+end
+depth = sub depth 1
+end
+end
+end
+ret 77
+end
+fn ad_text p ulong to void
+if eq p 0
+ret
+end
+n = ad_length p
+if gt n 1024
+n = 1024
+end
+for i ulong n bound 1024
+v = get treebuf add add p 36 i
+if eq v 0
+if lt add i 1 n
+put zbuf 0 124
+else
+ret
+end
+else
+if or lt v 32 gt v 126
+put zbuf 0 63
+else
+put zbuf 0 v
+end
+end
+if ne write 1 zbuf 0 1 1
+exit 69
+end
+end
+end
+fn ad_cells k ulong label view uchar * to void
+p = get props k
+if eq p 0
+ret
+end
+ztext ztab
+ztext label
+n = div ad_length p 4
+if gt n 96
+n = 96
+end
+for i ulong n bound 96
+if ne i 0
+ztext zspace
+end
+zhex ad_u32 add add p 36 mul i 4 8
+end
+end
+fn ad_show idx ulong to void
+p = get ids idx
+dep = get pcount idx
+put dt 1 add p 8
+if not ad_props ad_u32 p
+exit 78
+end
+if eq idx 0
+ztext ainfo
+ztext ztab
+ad_text get props 3
+ztext ztab
+ad_text get props 4
+ztext zeol
+end
+put names dep get props 1
+ztext anode
+ztext ztab
+for i ulong add dep 1 bound 64
+ztext zslash
+ad_text get names i
+end
+if ne get props 8 0
+ztext ztab
+ztext aclass
+ad_text get props 8
+end
+if ne get props 2 0
+ztext ztab
+ztext akinds
+ad_text get props 2
+end
+ad_cells 5 aregs
+ad_cells 6 airqs
+ad_cells 7 aranges
+ztext zeol
+end
+fn main to int
+if not ad_read
+ret 70
+end
+rc = ad_find
+if ne rc 0
+ret rc
+end
+count = get dt 3
+for i ulong get dt 2 bound 4096
+ad_show i
+end
+ztext astats
+ztext ztab
+znum get dt 2
+ztext ztab
+znum count
+ztext ztab
+znum get dt 0
+ztext zeol
+ret 0
+end

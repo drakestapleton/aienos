@@ -1,0 +1,649 @@
+om3
+note AienOS independent virtual board on the Apple Hypervisor transport.
+note The production AienOS guest and this bring-up lab own separate VMs. Nothing from the installed workstation is writable here.
+@region AienVcpu 1 0x34000000 16384
+@access AienVcpu 0 16384
+global ioFn ulong 16
+global av ulong 64
+global scratch uchar 16384
+text sy_w "write"
+text sy_r "read"
+text sy_clock "clock_gettime_nsec_np"
+text sy_mem "memcpy"
+text sy_env "getenv"
+text av_el2 "hv_vm_config_get_el2_supported"
+text av_gconf "hv_gic_config_create"
+text av_dist "hv_gic_config_set_distributor_base"
+text av_redist "hv_gic_config_set_redistributor_base"
+text av_gic "hv_gic_create"
+text av_release "os_release"
+text av_el "EL2 capability "
+text av_gok "GICv3 online\n"
+text av_start "AienOS running guest CPU\n"
+text av_done "AienOS recovered the guest HVC and its register payload.\n"
+text av_trap "Unhandled virtual CPU exit, syndrome, address, PC "
+text av_newline "\n"
+text av_fault "VM operation code "
+text av_no "AIEN_UNMAPPED_TEST"
+text hv_fw "/System/Library/Frameworks/Hypervisor.framework/Hypervisor"
+text hv_create "hv_vm_create"
+text hv_destroy "hv_vm_destroy"
+text hv_map "hv_vm_map"
+text hv_unmap "hv_vm_unmap"
+text hv_cpu "hv_vcpu_create"
+text hv_free "hv_vcpu_destroy"
+text hv_run "hv_vcpu_run"
+text hv_kick "hv_vcpus_exit"
+text hv_r "hv_vcpu_get_reg"
+text hv_w "hv_vcpu_set_reg"
+text hv_s "hv_vcpu_set_sys_reg"
+text hv_m "mmap"
+text hv_u "munmap"
+text hv_ic "sys_icache_invalidate"
+text hv_p "hv_vm_protect"
+text hv_break "\n"
+global hfn ulong 32
+global hmeta ulong 128
+global hvcpu ulong 16
+global hexit ulong 16
+text hv_getsys "hv_vcpu_get_sys_reg"
+note Virtual machine firmware is read from the system framework resource and used unaltered.
+note This board has no connection to the physical disk or to the user's installed Mac guest.
+global vmrom ulong 64
+global av_nodes ulong 64
+text av_bootfile "/System/Library/Frameworks/Virtualization.framework/Versions/A/Resources/AVPBooter.vmapple2.bin"
+text av_open "open"
+text av_close "close"
+text av_ser "AienOSLab01"
+text av_soc "Apple M2 (Virtual)"
+text av_mod "VirtualMac2,1"
+text av_zone "D/A"
+text av_loaded "Virtual Mac firmware mapped read/execute. Private lab.\n"
+text av_cfg_msg "Virtual board descriptor mapped at 00400000.\n"
+text av_try "AienOS starting the virtual Mac board.\n"
+text av_clock "Board budget expired.\n"
+text av_dev "Device access "
+text av_serial "Virtual UART bytes "
+text av_error "Firmware returned to host.\n"
+text av_defer "Backing for private memory "
+text av_no_cfg "AIEN_TEST_MISSING_BOARD"
+text av_off "AIEN_TEST_NO_STORAGE"
+const AV_LO ulong 0x70000000
+const AV_SIZE ulong 4294967296
+text av_panics "The virtual Mac reported a guest panic.\n"
+note Offline lab uses its own pre-setup copy. No store API is bound for the disk or auxiliary device.
+text av_aux "tests/pre-restart/Auxiliary"
+text av_hdd "tests/pre-restart/MacDisk.img"
+text av_mid "tests/pre-restart/Machine"
+text av_seek "lseek"
+text av_pread "pread"
+text av_diskok "Pre-setup disks open read-only, matched virtual identity.\n"
+text av_readmsg "Read request, unit, sector, length "
+text av_badmsg "Invalid request or unexpected register "
+text av_blag "Write request not committed "
+text av_fsize "Failed to open a matching private image.\n"
+text av_countmsg "Auxiliary and system reads "
+global avbd ulong 48
+global avbuf uchar 1048576
+fn be64 a edit uchar * p ulong v ulong to void
+for j ulong 8
+put a add p j uchar and shr v mul j 8 255
+end
+end
+fn le64 a view uchar * p ulong to ulong
+v = ulong 0
+for j ulong 8
+v = or v shl ulong get a add p j mul j 8
+end
+ret v
+end
+fn mcall f ulong a ulong b ulong c ulong d ulong to ulong
+r = new uchar 128 0
+be64 r 0 a
+be64 r 8 b
+be64 r 16 c
+be64 r 24 d
+ret bitcast ulong libcall f r 0 128
+end
+fn textarg f ulong first ulong s view uchar * to ulong
+tmp = new uchar 512 0
+n = len s
+if ge n 512
+ret 0
+end
+for j ulong n bound 512
+put tmp j get s j
+end
+ptr = ulong libptr tmp 0 512
+if eq first 0
+ret mcall f ptr 0 0 0
+end
+ret mcall f first ptr 0 0
+end
+fn osfn s view uchar * to ulong
+ret textarg ulong libfn int 1 18446744073709551614 s
+end
+fn sayline s view uchar * to void
+buf = new uchar 4096 0
+n = len s
+if gt n 4096
+ret
+end
+for j ulong n bound 4096
+put buf j get s j
+end
+retcode = mcall get ioFn 8 1 ulong libptr buf 0 n n 0
+end
+fn clockms to ulong
+ret div mcall get ioFn 9 6 0 0 0 1000000
+end
+
+fn framework name view uchar * to ulong
+buf = new uchar 512 0
+n = len name
+if ge n 512
+ret 0
+end
+for j ulong n bound 512
+put buf j get name j
+end
+ret mcall ulong libfn int 0 ulong libptr buf 0 512 2 0 0
+end
+fn os_copy dst ulong src ulong n ulong to void
+if ne n 0
+ok = mcall get ioFn 10 dst src n 0
+end
+end
+fn hf_init to bool
+if eq framework hv_fw 0
+ret false
+end
+put hfn 0 osfn hv_create
+put hfn 1 osfn hv_destroy
+put hfn 2 osfn hv_map
+put hfn 3 osfn hv_unmap
+put hfn 4 osfn hv_cpu
+put hfn 5 osfn hv_free
+put hfn 6 osfn hv_run
+put hfn 7 osfn hv_kick
+put hfn 8 osfn hv_r
+put hfn 9 osfn hv_w
+put hfn 10 osfn hv_s
+put hfn 11 osfn hv_m
+put hfn 12 osfn hv_u
+put hfn 13 osfn hv_ic
+put hfn 14 osfn hv_p
+put hfn 15 osfn hv_getsys
+for i ulong 16
+if eq get hfn i 0
+ret false
+end
+end
+ret true
+end
+fn h_alloc n ulong to ulong
+reg = new uchar 128 0
+be64 reg 8 n
+be64 reg 16 3
+be64 reg 24 0x1002
+be64 reg 32 not ulong 0
+be64 reg 40 0
+v = bitcast ulong libcall get hfn 11 reg 0 128
+if eq v not ulong 0
+ret 0
+end
+ret v
+end
+fn h_release ptr ulong n ulong to void
+if ne ptr 0
+m = mcall get hfn 12 ptr n 0 0
+end
+end
+fn h_page n ulong to ulong
+ret and add n 16383 not ulong 16383
+end
+fn h_call num ulong a ulong b ulong c ulong d ulong to bool
+v = mcall get hfn num a b c d
+ret eq and v 4294967295 0
+end
+fn h_newcpu idx ulong pc ulong to bool
+tmp = new uchar 32 0
+if not h_call 4 ulong libptr tmp 0 8 ulong libptr tmp 8 8 0 0
+ret false
+end
+cpu = le64 tmp 0
+put hvcpu idx cpu
+put hexit idx le64 tmp 8
+if not h_call 9 cpu 34 0x3c5 0
+ret false
+end
+if not h_call 10 cpu 0xc082 0x300000 0
+ret false
+end
+ret h_call 9 cpu 31 pc 0
+end
+fn h_freecpu idx ulong to void
+if ne get hexit idx 0
+r = h_call 5 get hvcpu idx 0 0 0
+put hexit idx 0
+end
+end
+fn h_reg idx ulong reg ulong to ulong
+tmp = new uchar 16 0
+if not h_call 8 get hvcpu idx reg ulong libptr tmp 0 8 0
+ret not ulong 0
+end
+ret le64 tmp 0
+end
+fn h_hex v ulong to void
+tmp = new uchar 17 0
+for j ulong 16
+q = and shr v mul sub 15 j 4 15
+c = add q 48
+if gt q 9
+c = add q 87
+end
+put tmp j uchar c
+end
+put tmp 16 32
+r = mcall get ioFn 8 1 ulong libptr tmp 0 17 17 0
+end
+fn h_sreg idx ulong reg ulong to ulong
+tmp = new uchar 8 0
+if not h_call 15 get hvcpu idx reg ulong libptr tmp 0 8 0
+ret not ulong 0
+end
+ret le64 tmp 0
+end
+fn av_io to bool
+put ioFn 8 osfn sy_w
+put ioFn 9 osfn sy_clock
+put ioFn 10 osfn sy_mem
+put ioFn 11 osfn sy_env
+put ioFn 12 osfn sy_r
+for j ulong 5
+if eq get ioFn add 8 j 0
+ret false
+end
+end
+ret hf_init
+end
+fn av_call nm view uchar * a ulong b ulong to bool
+p = osfn nm
+if eq p 0
+ret false
+end
+v = and mcall p a b 0 0 0xffffffff
+if ne v 0
+sayline av_fault
+sayline nm
+h_hex v
+sayline av_newline
+ret false
+end
+ret true
+end
+fn av_gic_setup to bool
+p = osfn av_gconf
+q = osfn av_release
+if or eq p 0 eq q 0
+ret false
+end
+cfgid = mcall p 0 0 0 0
+if eq cfgid 0
+ret false
+end
+ok = av_call av_dist cfgid 0x10000000
+if ok
+ok = av_call av_redist cfgid 0x10010000
+end
+if ok
+ok = av_call av_gic cfgid 0
+end
+discard = mcall q cfgid 0 0 0
+if ok
+sayline av_gok
+end
+ret ok
+end
+fn av_elcheck to bool
+r = new uchar 8 0
+if not av_call av_el2 ulong libptr r 0 8 0
+ret false
+end
+sayline av_el
+h_hex le64 r 0
+sayline av_newline
+ret true
+end
+fn av_report why ulong esr ulong pa ulong to void
+sayline av_trap
+h_hex why
+h_hex esr
+h_hex pa
+h_hex h_reg 0 31
+sayline av_newline
+end
+fn av_init to int
+if not av_io
+ret 51
+end
+if not av_elcheck
+ret 52
+end
+if not h_call 0 0 0 0 0
+ret 53
+end
+put av 0 1
+if not av_gic_setup
+ret 54
+end
+ret 0
+end
+fn av_cpu ipa ulong to bool
+if not h_newcpu 0 ipa
+ret false
+end
+ret h_call 10 get hvcpu 0 0xc005 0x80000000 0
+end
+fn av_cleanup to void
+h_freecpu 0
+if ne get av 0 0
+x = h_call 1 0 0 0 0
+end
+for j ulong 8
+h_release get av add 8 j get av add 16 j
+end
+end
+fn av_alloc slot ulong len0 ulong to ulong
+if or ge slot 8 ne get av add 8 slot 0
+ret 0
+end
+memid = h_alloc len0
+put av add 8 slot memid
+put av add 16 slot len0
+ret memid
+end
+fn av_turn to int
+info = new uchar 32 0
+if not h_call 6 get hvcpu 0 0 0 0
+ret 61
+end
+os_copy ulong libptr info 0 32 get hexit 0 32
+why = and le64 info 0 0xffffffff
+esr = le64 info 8
+pa = le64 info 24
+put av 2 why
+put av 3 esr
+put av 4 pa
+if eq why 0
+ret 0
+end
+if eq why 1
+ret 1
+end
+ret 2
+end
+fn av_load memid ulong to bool
+op = osfn av_open
+cl = osfn av_close
+if or eq op 0 eq cl 0
+ret false
+end
+s = new uchar 384 0
+for i ulong len av_bootfile bound 384
+put s i get av_bootfile i
+end
+fd0 = mcall op ulong libptr s 0 384 0 0 0
+if gt fd0 0x7fffffff
+ret false
+end
+total = ulong 0
+while lt total 1048576 bound 1024
+rc = mcall get ioFn 12 fd0 add memid total sub 1048576 total 0
+if eq rc 0
+break
+end
+if gt rc sub 1048576 total
+total = 0
+break
+end
+total = add total rc
+end
+disc = mcall cl fd0 0 0 0
+ret eq total 304352
+end
+fn av_rom to bool
+ptr0 = av_alloc 0 1048576
+if eq ptr0 0
+ret false
+end
+if not av_load ptr0
+ret false
+end
+ok = mcall get hfn 13 ptr0 1048576 0 0
+if not h_call 2 ptr0 0x100000 1048576 5
+ret false
+end
+sayline av_loaded
+ret true
+end
+fn av_put a edit uchar * p ulong v ulong n ulong to void
+for j ulong n bound 8
+put a add p j uchar and shr v mul j 8 255
+end
+end
+fn av_label a edit uchar * p ulong s view uchar * to void
+for i ulong len s bound 31
+put a add p i get s i
+end
+end
+fn av_info to bool
+if ne textarg get ioFn 11 0 av_no_cfg 0
+ret true
+end
+ptr0 = av_alloc 1 65536
+if eq ptr0 0
+ret false
+end
+v = new uchar 2048 0
+av_put v 0 2 4
+av_put v 4 1 4
+av_put v 8 1 4
+av_put v 12 1 4
+av_put v 16 32 4
+av_put v 24 get avbd 6 8
+av_put v 32 AV_SIZE 8
+av_put v 44 1 4
+av_put v 48 1 4
+av_put v 56 0x41494e 4
+av_label v 0x380 av_ser
+av_label v 0x3a0 av_zone
+av_label v 0x3c0 av_mod
+av_put v 0x400 1 4
+av_label v 0x404 av_soc
+os_copy ptr0 ulong libptr v 0 2048 2048
+if not h_call 2 ptr0 0x400000 65536 3
+ret false
+end
+sayline av_cfg_msg
+ret true
+end
+fn av_memory pa ulong to bool
+if or lt pa AV_LO ge pa add AV_LO AV_SIZE
+ret false
+end
+s = get av 5
+if ge s 64
+ret false
+end
+block = and pa not ulong 2097151
+for j ulong s bound 64
+if eq get av_nodes j block
+ret false
+end
+end
+arena = get av 10
+if eq arena 0
+arena = av_alloc 2 134217728
+if eq arena 0
+ret false
+end
+end
+p = add arena mul s 2097152
+if not h_call 2 p block 2097152 3
+ret false
+end
+put av_nodes s block
+put av 5 add s 1
+sayline av_defer
+h_hex block
+sayline av_newline
+ret true
+end
+fn av_data pa ulong esr ulong to bool
+if or lt pa 0x100000 ge pa 0x200000
+ret false
+end
+if eq and esr 64 0
+ret false
+end
+page = and pa not ulong 16383
+idx = shr sub page 0x100000 14
+if ne get vmrom idx 0
+ret false
+end
+if eq page and h_reg 0 31 not ulong 16383
+ret false
+end
+if not h_call 14 page 16384 3 0
+ret false
+end
+put vmrom idx 1
+ret true
+end
+fn av_step pc0 ulong to bool
+ret h_call 9 get hvcpu 0 31 add pc0 4 0
+end
+fn av_uart offset ulong do_write bool val ulong to bool
+if do_write
+if eq offset 0
+put scratch 0 uchar and val 255
+r = mcall get ioFn 8 1 ulong libptr scratch 0 1 1 0
+put av 6 add get av 6 1
+end
+ret true
+end
+if eq offset 24
+put av 7 0x90
+end
+ret true
+end
+fn av_fd name0 view uchar * siz ulong to ulong
+z = new uchar 128 0
+if ge len name0 128
+ret 0
+end
+for j ulong len name0 bound 128
+put z j get name0 j
+end
+fd0 = mcall get avbd 0 ulong libptr z 0 128 0x21000000 0 0
+sayline name0
+h_hex fd0
+sayline av_newline
+if gt fd0 0x7fffffff
+ret 0
+end
+size1 = mcall get avbd 1 fd0 0 2 0
+h_hex size1
+sayline av_newline
+if ne size1 siz
+u = mcall get avbd 3 fd0 0 0 0
+ret 0
+end
+ret add fd0 1
+end
+fn av_readat f ulong ptr0 ulong n ulong pos ulong to bool
+if or eq f 0 eq ptr0 0
+ret false
+end
+ret eq mcall get avbd 2 sub f 1 ptr0 n pos n
+end
+fn av_identity to bool
+id0 = av_fd av_mid 68
+if eq id0 0
+ret false
+end
+a = new uchar 68 0
+ok = av_readat id0 ulong libptr a 0 68 68 0
+u = mcall get avbd 3 sub id0 1 0 0 0
+h_hex le64 a 0
+h_hex le64 a 8
+sayline av_newline
+if or not ok ne le64 a 0 0x30307473696c7062
+ret false
+end
+if or ne le64 a 8 0x44494345540201d1 ne get a 16 20
+ret false
+end
+if ne le64 a 17 0
+sayline av_badmsg
+ret false
+end
+v = ulong 0
+for i ulong 8
+v = or shl v 8 ulong get a add i 25
+end
+put avbd 6 v
+ret ne v 0
+end
+fn av_disks to bool
+put avbd 0 osfn av_open
+put avbd 1 osfn av_seek
+put avbd 2 osfn av_pread
+put avbd 3 osfn av_close
+for i ulong 4
+if eq get avbd i 0
+ret false
+end
+end
+if ne textarg get ioFn 11 0 av_off 0
+ret true
+end
+if not av_identity
+ret false
+end
+put avbd 4 av_fd av_hdd 68719476736
+put avbd 5 av_fd av_aux 33579164
+if or eq get avbd 4 0 eq get avbd 5 0
+ret false
+end
+sayline av_diskok
+ret true
+end
+fn av_drop to void
+for i ulong 2
+fd0 = get avbd add 4 i
+if ne fd0 0
+ok = mcall get avbd 3 sub fd0 1 0 0 0
+put avbd add 4 i 0
+end
+end
+end
+fn main to int
+if not av_io
+ret 51
+end
+if not av_disks
+sayline av_fsize
+av_drop
+ret 74
+end
+x = new uchar 8 0
+if av_readat get avbd 4 ulong libptr x 0 8 8 512
+h_hex le64 x 0
+end
+av_drop
+sayline av_newline
+ret 0
+end

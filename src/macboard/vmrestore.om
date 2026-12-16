@@ -1,0 +1,936 @@
+om3
+note In-process AppKit and Grand Central Dispatch. Every register buffer is per invocation.
+text sy_dq "dispatch_get_global_queue"
+text sy_ap "dispatch_apply_f"
+text sy_async "dispatch_async_f"
+text sy_wait "dispatch_semaphore_wait"
+text sy_make "dispatch_semaphore_create"
+text sy_signal "dispatch_semaphore_signal"
+text sy_thread "pthread_main_np"
+text sy_pid "getpid"
+text sy_w "write"
+text sy_clock "clock_gettime_nsec_np"
+text sy_mem "memcpy"
+text sy_env "getenv"
+global ioFn ulong 16
+
+note Objective-C transport. Names are copied into invocation-local buffers and no transient view escapes.
+@region appRegisters 1 0x24000000 128
+@access appRegisters 0 128
+global rt ulong 64
+text ic_syskey "objectForKey:"
+text ap_path "/System/Library/Frameworks/AppKit.framework/AppKit"
+text a_getclass "objc_getClass"
+text a_selector "sel_registerName"
+text a_msg "objc_msgSend"
+text a_pool "objc_autoreleasePoolPush"
+text a_drain "objc_autoreleasePoolPop"
+text a_strlen "strnlen"
+text ns_app "NSApplication"
+text ns_string "NSString"
+text ns_ary "NSArray"
+text ns_url "NSURL"
+text ns_data "NSData"
+text sl_shared "sharedApplication"
+text sl_alloc "alloc"
+text sl_retain "retain"
+text sl_release "release"
+text sl_new "new"
+text sl_utf8 "UTF8String"
+text sl_from "stringWithUTF8String:"
+text sl_append "stringByAppendingString:"
+text sl_pathurl "fileURLWithPath:"
+text sl_filedata "dataWithContentsOfFile:"
+text sl_length "length"
+text sl_eqstr "isEqualToString:"
+global signals uchar 24576
+text am_date "NSDate"
+text obs_wrap "arrayWithObject:"
+text v_space " "
+text obs_loop "NSRunLoop"
+text obs_mainloop "mainRunLoop"
+text obs_turn "runUntilDate:"
+text obs_short "dateWithTimeIntervalSinceNow:"
+text scq_block "_NSConcreteGlobalBlock"
+text hd_home "NSHomeDirectory"
+text xh_nsf "NSFileManager"
+text xh_def "defaultManager"
+text xh_write "writeToFile:options:error:"
+text xh_attr "attributesOfItemAtPath:error:"
+text xh_kind "fileType"
+text xh_dir "NSFileTypeDirectory"
+text xh_same "isEqualToData:"
+text ip_url "URL"
+text ip_handle "NSFileHandle"
+text ip_count "fileSize"
+text ip_regular "NSFileTypeRegular"
+text ny_how "description"
+note Mac compatibility workspace. The restore operation reads a local IPSW or the Apple catalog.
+global vm_desc uchar 32
+global vm_lit uchar 160
+global vm_state ulong 128
+text vm_framework "/System/Library/Frameworks/Virtualization.framework/Virtualization"
+text vm_platform "VZVirtualMachine"
+text vm_supported "isSupported"
+text vm_image "VZMacOSRestoreImage"
+text vm_query "fetchLatestSupportedWithCompletionHandler:"
+text vm_from "loadFileURL:completionHandler:"
+text vm_best "mostFeaturefulSupportedConfiguration"
+text vm_hardware "hardwareModel"
+text vm_build "buildVersion"
+text vm_min_cpu "minimumSupportedCPUCount"
+text vm_min_ram "minimumSupportedMemorySize"
+text vm_absolute "absoluteString"
+text vm_error "localizedDescription"
+text vm_line "\n"
+text vm_unsup "Host virtualization unavailable.\n"
+text vm_noimage "No usable restore image.\n"
+text vm_ok "Supported Mac guest. Minimum vCPUs and RAM in bytes follow.\n"
+text vm_expire "AienOS timed out waiting for the platform.\n"
+text vm_media "/Library/Application Support/AienOS/MacPlatform-08/media/Restore.ipsw"
+text vm_local "AIEN_RESTORE_LOCAL"
+text vm_pathbase "/Library/Application Support/AienOS/MacPlatform-08/vm"
+text vm_hd "/MacDisk.img"
+text vm_aux "/Auxiliary"
+text vm_id "/Machine"
+text vm_model "/Hardware"
+text vm_marker "/Installed"
+text vm_lease "/Workspace.lock"
+text vm_flock "flock"
+text vm_fd "fileDescriptor"
+text vm_fsinfo "attributesOfFileSystemForPath:error:"
+text vm_free "NSFileSystemFreeSize"
+text vm_u64 "unsignedLongLongValue"
+text vm_blank "data"
+text vm_writer "fileHandleForWritingAtPath:"
+text vm_close "closeAndReturnError:"
+text vm_truncate "truncateAtOffset:error:"
+text vm_sdata "dataRepresentation"
+text vm_load "initWithDataRepresentation:"
+text vm_units "VZMacMachineIdentifier"
+text vm_models "VZMacHardwareModel"
+text vm_auxcls "VZMacAuxiliaryStorage"
+text vm_attach "initWithURL:"
+text vm_auxcreate "initCreatingStorageAtURL:hardwareModel:options:error:"
+text vm_rootcls "VZMacPlatformConfiguration"
+text vm_assignmodel "setHardwareModel:"
+text vm_assignid "setMachineIdentifier:"
+text vm_assignaux "setAuxiliaryStorage:"
+text vm_storefail "The Mac workspace is incomplete, busy, or already exists. Nothing was replaced.\n"
+text vm_low "Insufficient workspace storage.\n"
+text vm_available "Available host bytes "
+text vm_ondisk "Virtual disk bytes "
+text vm_alloc "AIEN_STAGE_MAC"
+text vm_check "AIEN_CHECK_MAC"
+text vm_localtest "AIEN_INSPECT_PLATFORM"
+text vm_park "AIEN_INSTALL_MAC"
+text vm_seen "Platform files verified.\n"
+text vm_verifydisk "AIEN_CHECK_STORAGE"
+const VM_BYTES ulong 68719476736
+text vm_driveclass "VZDiskImageStorageDeviceAttachment"
+text vm_openhd "initWithURL:readOnly:error:"
+text vm_blockclass "VZVirtioBlockDeviceConfiguration"
+text vm_attachdisk "initWithAttachment:"
+text vm_displays "setDisplays:"
+text vm_displayinit "initWithWidthInPixels:heightInPixels:pixelsPerInch:"
+text vm_displayclass "VZMacGraphicsDisplayConfiguration"
+text vm_graphclass "VZMacGraphicsDeviceConfiguration"
+text vm_configuration "VZVirtualMachineConfiguration"
+text vm_macboot "VZMacOSBootLoader"
+text vm_keydev "VZUSBKeyboardConfiguration"
+text vm_mouse "VZUSBScreenCoordinatePointingDeviceConfiguration"
+text vm_setkeys "setKeyboards:"
+text vm_setpoints "setPointingDevices:"
+text vm_setgraphics "setGraphicsDevices:"
+text vm_setstorage "setStorageDevices:"
+text vm_setboot "setBootLoader:"
+text vm_setplatform "setPlatform:"
+text vm_setcpu "setCPUCount:"
+text vm_setram "setMemorySize:"
+text vm_validate "validateWithError:"
+text vm_validate_save "validateSaveRestoreSupportWithError:"
+text vm_initmachine "initWithConfiguration:"
+text vm_installer "VZMacOSInstaller"
+text vm_initinstall "initWithVirtualMachine:restoreImageURL:"
+text vm_installnow "installWithCompletionHandler:"
+text vm_progress "progress"
+text vm_count "completedUnitCount"
+text vm_total "totalUnitCount"
+text vm_abort "cancel"
+text vm_startmark "/InstallStarted"
+text vm_maint "state"
+text vm_cold "Mac guest configuration valid.\n"
+text vm_noconfig "Mac guest configuration rejected.\n"
+text vm_norestore "This guest is missing the completed installation record.\n"
+text vm_nosave "The platform rejected machine-state saving.\n"
+text vm_yessave "Platform allows machine-state saving.\n"
+text vm_begin "Installing Apple system software on the new virtual disk.\n"
+text vm_status "Install progress, total, machine state, host free bytes "
+text vm_cancel "Canceling through the installer progress object.\n"
+text vm_finished "macOS installation completed.\n"
+text vm_errorinstall "Installation did not complete.\n"
+fn be64 a edit uchar * p ulong v ulong to void
+for j ulong 8
+put a add p j uchar and shr v mul j 8 255
+end
+end
+fn le64 a view uchar * p ulong to ulong
+v = ulong 0
+for j ulong 8
+v = or v shl ulong get a add p j mul j 8
+end
+ret v
+end
+fn mcall f ulong a ulong b ulong c ulong d ulong to ulong
+r = new uchar 128 0
+be64 r 0 a
+be64 r 8 b
+be64 r 16 c
+be64 r 24 d
+ret bitcast ulong libcall f r 0 128
+end
+fn textarg f ulong first ulong s view uchar * to ulong
+tmp = new uchar 512 0
+n = len s
+if ge n 512
+ret 0
+end
+for j ulong n bound 512
+put tmp j get s j
+end
+ptr = ulong libptr tmp 0 512
+if eq first 0
+ret mcall f ptr 0 0 0
+end
+ret mcall f first ptr 0 0
+end
+fn osfn s view uchar * to ulong
+ret textarg ulong libfn int 1 18446744073709551614 s
+end
+fn io_init to bool
+put ioFn 0 osfn sy_dq
+put ioFn 1 osfn sy_ap
+put ioFn 2 osfn sy_async
+put ioFn 3 osfn sy_wait
+put ioFn 4 osfn sy_make
+put ioFn 5 osfn sy_signal
+put ioFn 6 osfn sy_thread
+put ioFn 7 osfn sy_pid
+put ioFn 8 osfn sy_w
+put ioFn 9 osfn sy_clock
+put ioFn 10 osfn sy_mem
+put ioFn 11 osfn sy_env
+for j ulong 12
+if eq get ioFn j 0
+ret false
+end
+end
+put ioFn 12 mcall get ioFn 0 0 0 0 0
+ret ne get ioFn 12 0
+end
+fn sayline s view uchar * to void
+buf = new uchar 4096 0
+n = len s
+if gt n 4096
+ret
+end
+for j ulong n bound 4096
+put buf j get s j
+end
+retcode = mcall get ioFn 8 1 ulong libptr buf 0 n n 0
+end
+fn clockms to ulong
+ret div mcall get ioFn 9 6 0 0 0 1000000
+end
+
+fn framework name view uchar * to ulong
+buf = new uchar 512 0
+n = len name
+if ge n 512
+ret 0
+end
+for j ulong n bound 512
+put buf j get name j
+end
+ret mcall ulong libfn int 0 ulong libptr buf 0 512 2 0 0
+end
+fn cls name view uchar * to ulong
+ret textarg get rt 0 0 name
+end
+fn sel name view uchar * to ulong
+ret textarg get rt 1 0 name
+end
+fn envset key view uchar * to bool
+ret ne textarg get ioFn 11 0 key 0
+end
+fn send0 obj ulong key view uchar * to ulong
+ret mcall get rt 2 obj sel key 0 0
+end
+fn send1 obj ulong key view uchar * x ulong to ulong
+ret mcall get rt 2 obj sel key x 0
+end
+fn send2 obj ulong key view uchar * x ulong y ulong to ulong
+ret mcall get rt 2 obj sel key x y
+end
+fn send3 obj ulong key view uchar * x ulong y ulong z ulong to ulong
+r = new uchar 128 0
+be64 r 0 obj
+be64 r 8 sel key
+be64 r 16 x
+be64 r 24 y
+be64 r 32 z
+ret bitcast ulong libcall get rt 2 r 0 128
+end
+fn set1 obj ulong key view uchar * x ulong to void
+ok = send1 obj key x
+end
+fn cmd0 obj ulong key view uchar * to void
+ok = send0 obj key
+end
+fn real1 obj ulong key view uchar * x f64 y ulong to ulong
+r = new uchar 128 0
+be64 r 0 obj
+be64 r 8 sel key
+be64 r 16 y
+be64 r 64 bitcast ulong x
+ret bitcast ulong libcall get rt 2 r 0 128
+end
+fn setreal obj ulong key view uchar * x f64 to void
+ok = real1 obj key x 0
+end
+fn ns s view uchar * to ulong
+buf = new uchar 4096 0
+n = len s
+if gt n 4095
+ret 0
+end
+for j ulong n bound 4096
+put buf j get s j
+end
+ret mcall get rt 2 get rt 12 get rt 13 ulong libptr buf 0 4096 0
+end
+fn copyutf obj ulong dst edit uchar * to ulong
+buf = new uchar 16384 0
+if eq obj 0
+ret 0
+end
+n = len dst
+if or eq n 0 gt n 16384
+ret 0
+end
+ptr = send0 obj sl_utf8
+if eq ptr 0
+ret 0
+end
+size = mcall get rt 9 ptr n 0 0
+if ge size n
+ret 0
+end
+got = mcall get ioFn 10 ulong libptr buf 0 n ptr size 0
+for i ulong size bound 16384
+put dst i get buf i
+end
+put dst size 0
+ret size
+end
+fn ns_same a ulong b ulong to bool
+ret and ne a 0 ne send1 a sl_eqstr b 0
+end
+fn keep obj ulong to ulong
+ret send0 obj sl_retain
+end
+fn drop_obj obj ulong to void
+if ne obj 0
+cmd0 obj sl_release
+end
+end
+fn pool_push to ulong
+ret mcall get rt 6 0 0 0 0
+end
+fn pool_exit poolid ulong to void
+r = mcall get rt 7 poolid 0 0 0
+end
+fn acquire slot ulong to ulong
+if ge slot 192
+exit 97
+end
+ret mcall ulong libfn int 18 ulong libptr signals mul slot 128 8 0 0 0
+end
+fn publish slot ulong v ulong to void
+if ge slot 192
+exit 97
+end
+ok = mcall ulong libfn int 19 ulong libptr signals mul slot 128 8 v 0 0
+end
+fn os_copy dst ulong src ulong n ulong to void
+if ne n 0
+ok = mcall get ioFn 10 dst src n 0
+end
+end
+fn v_decimal n ulong to void
+digitsbuf = new uchar 24 0
+pos = ulong 23
+num = n
+for k ulong 20
+pos = sub pos 1
+put digitsbuf pos uchar add rem num 10 48
+num = div num 10
+if eq num 0
+break
+end
+end
+rc = mcall get ioFn 8 1 ulong libptr digitsbuf pos sub 23 pos sub 23 pos 0
+sayline v_space
+end
+fn scq_spin to void
+set1 send0 cls obs_loop obs_mainloop obs_turn real1 cls am_date obs_short 0.040f64 0
+end
+fn vm_say val ulong to void
+buf = new uchar 4096 0
+n = copyutf val buf
+if gt n 0
+rc = mcall get ioFn 8 1 ulong libptr buf 0 n n 0
+end
+sayline vm_line
+end
+fn vm_path suffix view uchar * to ulong
+home = mcall osfn hd_home 0 0 0 0
+ret send1 home sl_append ns suffix
+end
+fn vm_file pathid ulong to ulong
+ret send1 cls ns_url sl_pathurl pathid
+end
+fn vm_ready to bool
+if eq framework vm_framework 0
+ret false
+end
+ret ne send0 cls vm_platform vm_supported 0
+end
+fn vm_block idx ulong to ulong
+desc = new uchar 32 0
+blk = new uchar 32 0
+isa = osfn scq_block
+if or eq isa 0 ge idx 5
+ret 0
+end
+if eq get vm_state 0 0
+be64 desc 8 32
+os_copy ulong libptr vm_desc 0 32 ulong libptr desc 0 32 32
+put vm_state 0 1
+end
+if eq get vm_state add 1 idx 0
+be64 blk 0 isa
+be64 blk 8 268435456
+be64 blk 16 ulong libfn int 12
+be64 blk 24 ulong libptr vm_desc 0 32
+os_copy ulong libptr vm_lit mul 32 idx 32 ulong libptr blk 0 32 32
+put vm_state add 1 idx 1
+end
+ret ulong libptr vm_lit mul 32 idx 32
+end
+fn vm_reply a ulong b ulong c ulong to bool
+if eq a ulong libptr vm_lit 32 32
+publish 163 keep b
+publish 164 1
+ret true
+end
+if eq a ulong libptr vm_lit 0 32
+publish 160 keep b
+publish 161 keep c
+publish 162 1
+ret true
+end
+ret false
+end
+fn vm_wait slot ulong budget ulong to bool
+start = clockms
+while eq acquire slot 0 bound 10000000
+if gt sub clockms start budget
+sayline vm_expire
+ret false
+end
+pool = pool_push
+scq_spin
+pool_exit pool
+end
+ret true
+end
+fn vm_restore localfile bool to ulong
+cb = vm_block 0
+if eq cb 0
+ret 0
+end
+publish 162 0
+if localfile
+url = vm_file vm_path vm_media
+rc = send2 cls vm_image vm_from url cb
+else
+set1 cls vm_image vm_query cb
+end
+if not vm_wait 162 90000
+ret 0
+end
+if ne acquire 161 0
+vm_say send0 acquire 161 ny_how
+ret 0
+end
+imageid = acquire 160
+req = send0 imageid vm_best
+if or eq req 0 eq send0 imageid vm_supported 0
+sayline vm_noimage
+ret 0
+end
+sayline vm_ok
+v_decimal send0 req vm_min_cpu
+v_decimal send0 req vm_min_ram
+sayline vm_line
+vm_say send0 imageid vm_build
+vm_say send0 send0 imageid ip_url vm_absolute
+ret imageid
+end
+fn vm_four obj ulong key ulong a ulong b ulong c ulong d ulong to ulong
+r = new uchar 128 0
+be64 r 0 obj
+be64 r 8 key
+be64 r 16 a
+be64 r 24 b
+be64 r 32 c
+be64 r 40 d
+ret bitcast ulong libcall get rt 2 r 0 128
+end
+fn vm_new name view uchar * to ulong
+ret send0 cls name sl_new
+end
+fn vm_object name view uchar * to ulong
+ret send0 cls name sl_alloc
+end
+fn vm_one itemid ulong to ulong
+ret send1 cls ns_ary obs_wrap itemid
+end
+fn vm_base to ulong
+ret vm_path vm_pathbase
+end
+fn vm_slot suffix view uchar * to ulong
+ret send1 vm_base sl_append ns suffix
+end
+fn vm_name suffix view uchar * to ulong
+ret vm_file vm_slot suffix
+end
+fn vm_attr pathid ulong to ulong
+ret send2 send0 cls xh_nsf xh_def xh_attr pathid 0
+end
+fn vm_plain attrid ulong to bool
+ret ns_same send0 attrid xh_kind ns ip_regular
+end
+fn vm_capacity to ulong
+aid = send2 send0 cls xh_nsf xh_def vm_fsinfo vm_base 0
+ret send0 send1 aid ic_syskey ns vm_free vm_u64
+end
+fn vm_space to ulong
+n = vm_capacity
+sayline vm_available
+v_decimal n
+sayline vm_line
+ret n
+end
+fn vm_save suffix view uchar * dataid ulong to bool
+if eq dataid 0
+ret false
+end
+ret ne send3 dataid xh_write vm_slot suffix 2 0 0
+end
+fn vm_fresh suffix view uchar * to bool
+ret vm_save suffix send0 cls ns_data vm_blank
+end
+fn vm_same suffix view uchar * dataid ulong to bool
+aid = vm_attr vm_slot suffix
+if or not vm_plain aid gt send0 aid ip_count 65536
+ret false
+end
+actual = send1 cls ns_data sl_filedata vm_slot suffix
+ret ne send1 actual xh_same dataid 0
+end
+fn vm_value suffix view uchar * classname view uchar * to ulong
+keypath = vm_slot suffix
+aid = vm_attr keypath
+if or not vm_plain aid gt send0 aid ip_count 65536
+ret 0
+end
+dataid = send1 cls ns_data sl_filedata keypath
+if or eq dataid 0 eq send0 dataid sl_length 0
+ret 0
+end
+ret send1 vm_object classname vm_load dataid
+end
+fn vm_lock to bool
+if ne get vm_state 6 0
+ret true
+end
+if not ns_same send0 vm_attr vm_base xh_kind ns xh_dir
+ret false
+end
+if eq vm_attr vm_slot vm_lease 0
+if not vm_fresh vm_lease
+ret false
+end
+end
+if not vm_plain vm_attr vm_slot vm_lease
+ret false
+end
+fnid = osfn vm_flock
+leaseid = send1 cls ip_handle vm_writer vm_slot vm_lease
+if or eq leaseid 0 eq fnid 0
+ret false
+end
+if ne mcall fnid send0 leaseid vm_fd 6 0 0 0
+ok = send1 leaseid vm_close 0
+ret false
+end
+put vm_state 6 keep leaseid
+ret true
+end
+fn vm_create_disk to bool
+if not vm_fresh vm_hd
+ret false
+end
+writerid = send1 cls ip_handle vm_writer vm_slot vm_hd
+if eq writerid 0
+ret false
+end
+sized = ne send2 writerid vm_truncate VM_BYTES 0 0
+ok = send1 writerid vm_close 0
+ret and sized ne ok 0
+end
+fn vm_shape to bool
+aid = vm_attr vm_slot vm_hd
+if not vm_plain aid
+ret false
+end
+n = send0 aid ip_count
+sayline vm_ondisk
+v_decimal n
+sayline vm_line
+if ne n VM_BYTES
+ret false
+end
+if not vm_plain vm_attr vm_slot vm_aux
+ret false
+end
+ret true
+end
+fn vm_empty to bool
+if or ne vm_attr vm_slot vm_id 0 ne vm_attr vm_slot vm_model 0
+ret false
+end
+if or ne vm_attr vm_slot vm_aux 0 ne vm_attr vm_slot vm_hd 0
+ret false
+end
+ret eq vm_attr vm_slot vm_marker 0
+end
+fn vm_seed img ulong to bool
+if or eq img 0 not vm_empty
+ret false
+end
+if lt vm_space 32000000000
+sayline vm_low
+ret false
+end
+req = send0 img vm_best
+if or gt send0 req vm_min_cpu 2 gt send0 req vm_min_ram 4294967296
+ret false
+end
+modelid = send0 req vm_hardware
+unitid = vm_new vm_units
+if or eq modelid 0 eq unitid 0
+ret false
+end
+if not vm_save vm_model send0 modelid vm_sdata
+ret false
+end
+if not vm_save vm_id send0 unitid vm_sdata
+ret false
+end
+aux = vm_four vm_object vm_auxcls sel vm_auxcreate vm_name vm_aux modelid 0 0
+if eq aux 0
+ret false
+end
+drop_obj aux
+drop_obj unitid
+ret vm_create_disk
+end
+fn vm_root img ulong to ulong
+if not vm_shape
+ret 0
+end
+modelid = vm_value vm_model vm_models
+unitid = vm_value vm_id vm_units
+if or eq unitid 0 eq send0 modelid vm_supported 0
+ret 0
+end
+if ne img 0
+if not vm_same vm_model send0 send0 send0 img vm_best vm_hardware vm_sdata
+ret 0
+end
+end
+aux = send1 vm_object vm_auxcls vm_attach vm_name vm_aux
+if eq aux 0
+ret 0
+end
+plat = vm_new vm_rootcls
+set1 plat vm_assignmodel modelid
+set1 plat vm_assignid unitid
+set1 plat vm_assignaux aux
+drop_obj modelid
+drop_obj unitid
+drop_obj aux
+ret plat
+end
+fn vm_out errptr view uchar * to bool
+v = le64 errptr 0
+if eq v 0
+ret false
+end
+vm_say send0 v ny_how
+ret true
+end
+fn vm_disk to ulong
+err = new uchar 8 0
+attachment = send3 vm_object vm_driveclass vm_openhd vm_name vm_hd 0 ulong libptr err 0 8
+if eq attachment 0
+x = vm_out err
+ret 0
+end
+dev = send1 vm_object vm_blockclass vm_attachdisk attachment
+drop_obj attachment
+ret dev
+end
+fn vm_video to ulong
+displayid = send3 vm_object vm_displayclass vm_displayinit 1280 800 80
+if eq displayid 0
+ret 0
+end
+graphicsid = vm_new vm_graphclass
+set1 graphicsid vm_displays vm_one displayid
+drop_obj displayid
+ret graphicsid
+end
+fn vm_components cfgid ulong to bool
+graphicsid = vm_video
+diskid = vm_disk
+keys = vm_new vm_keydev
+mouseid = vm_new vm_mouse
+if or or eq graphicsid 0 eq diskid 0 or eq keys 0 eq mouseid 0
+ret false
+end
+set1 cfgid vm_setgraphics vm_one graphicsid
+set1 cfgid vm_setstorage vm_one diskid
+set1 cfgid vm_setkeys vm_one keys
+set1 cfgid vm_setpoints vm_one mouseid
+drop_obj graphicsid
+drop_obj diskid
+drop_obj keys
+drop_obj mouseid
+ret true
+end
+fn vm_create plat ulong to ulong
+err = new uchar 8 0
+err2 = new uchar 8 0
+if eq plat 0
+ret 0
+end
+cfgid = vm_new vm_configuration
+bootid = vm_new vm_macboot
+if or eq cfgid 0 eq bootid 0
+ret 0
+end
+set1 cfgid vm_setcpu 2
+set1 cfgid vm_setram 4294967296
+set1 cfgid vm_setplatform plat
+set1 cfgid vm_setboot bootid
+drop_obj bootid
+drop_obj plat
+if not vm_components cfgid
+ret 0
+end
+if eq send1 cfgid vm_validate ulong libptr err 0 8 0
+x = vm_out err
+ret 0
+end
+sayline vm_cold
+if ne send1 cfgid vm_validate_save ulong libptr err2 0 8 0
+sayline vm_yessave
+put vm_state 13 1
+else
+sayline vm_nosave
+ignore = vm_out err2
+end
+machineid = send1 vm_object vm_platform vm_initmachine cfgid
+drop_obj cfgid
+put vm_state 7 machineid
+ret machineid
+end
+fn vm_watch pid0 ulong to void
+n = vm_capacity
+sayline vm_status
+v_decimal send0 pid0 vm_count
+v_decimal send0 pid0 vm_total
+v_decimal send0 get vm_state 7 vm_maint
+v_decimal n
+sayline vm_line
+if and and ne n 0 lt n 7500000000 eq get vm_state 10 0
+put vm_state 10 1
+sayline vm_cancel
+cmd0 pid0 vm_abort
+end
+end
+fn vm_apply img ulong to bool
+vmid = get vm_state 7
+if or or eq vmid 0 eq img 0 ne send0 vmid vm_maint 0
+ret false
+end
+if or ne vm_attr vm_slot vm_marker 0 ne vm_attr vm_slot vm_startmark 0
+ret false
+end
+if lt vm_space 30000000000
+sayline vm_low
+ret false
+end
+cb = vm_block 1
+inst = send2 vm_object vm_installer vm_initinstall vmid send0 img ip_url
+if or eq inst 0 eq cb 0
+ret false
+end
+if not vm_fresh vm_startmark
+ret false
+end
+publish 164 0
+sayline vm_begin
+set1 inst vm_installnow cb
+progressid = send0 inst vm_progress
+last = ulong 0
+start = clockms
+while eq acquire 164 0 bound 100000000
+pool = pool_push
+if gt sub clockms last 5000
+last = clockms
+vm_watch progressid
+if and gt sub last start 5400000 eq get vm_state 10 0
+sayline vm_cancel
+put vm_state 10 1
+cmd0 progressid vm_abort
+end
+end
+scq_spin
+pool_exit pool
+end
+if ne acquire 163 0
+vm_say send0 acquire 163 ny_how
+ret false
+end
+if ne acquire 164 1
+ret false
+end
+if not vm_save vm_marker send0 send0 send0 img vm_best vm_hardware vm_sdata
+ret false
+end
+sayline vm_finished
+drop_obj inst
+ret true
+end
+fn vm_installed to bool
+keypath = vm_slot vm_model
+attrid = vm_attr keypath
+if or not vm_plain attrid gt send0 attrid ip_count 65536
+ret false
+end
+ret vm_same vm_marker send1 cls ns_data sl_filedata keypath
+end
+fn libback k ulong a ulong b ulong c ulong d ulong e ulong to ulong
+if eq k 10
+ok = vm_reply a b c
+end
+ret 0
+end
+fn vm_init to bool
+if not io_init
+ret false
+end
+if eq framework ap_path 0
+ret false
+end
+put rt 0 osfn a_getclass
+put rt 1 osfn a_selector
+put rt 2 osfn a_msg
+put rt 6 osfn a_pool
+put rt 7 osfn a_drain
+put rt 9 osfn a_strlen
+put rt 11 pool_push
+put rt 12 cls ns_string
+put rt 13 sel sl_from
+put rt 14 send0 cls ns_app sl_shared
+ret ne get rt 14 0
+end
+fn main to int
+if not vm_init
+ret 90
+end
+if not vm_ready
+sayline vm_unsup
+ret 91
+end
+if envset vm_verifydisk
+n = vm_space
+if not vm_lock
+ret 94
+end
+if not vm_empty
+ret 95
+end
+ret 0
+end
+if or or envset vm_alloc envset vm_check envset vm_park
+if not vm_lock
+sayline vm_storefail
+ret 94
+end
+img = ulong 0
+if envset vm_alloc
+img = vm_restore true
+if not vm_seed img
+sayline vm_storefail
+ret 95
+end
+end
+if envset vm_park
+img = vm_restore true
+if eq img 0
+ret 92
+end
+end
+plat = vm_root img
+if eq plat 0
+sayline vm_storefail
+ret 96
+end
+sayline vm_seen
+if eq vm_create plat 0
+sayline vm_noconfig
+ret 97
+end
+if envset vm_park
+if not vm_apply img
+sayline vm_errorinstall
+ret 98
+end
+end
+if and envset vm_check not vm_installed
+sayline vm_norestore
+ret 99
+end
+ret 0
+end
+if eq vm_restore envset vm_local 0
+ret 92
+end
+ret 0
+end

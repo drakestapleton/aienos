@@ -1,0 +1,228 @@
+om3
+note AienOS read-only IM4P envelope reader for the J413 and VMA2 restore profiles.
+note Input is a mode byte followed by one DER envelope. Raw bytes never become executable.
+@region Envelope 1 0x33800000 65536
+@access Envelope 0 65536
+global hd uchar 65536
+global ptrs ulong 20
+text payload "IM4P"
+text kernel "krnl"
+text tree "dtre"
+text version2 "bvx2"
+text stop2 "bvx$"
+fn take n ulong to bool
+if or gt n 65536 gt add get ptrs 0 n 67108864
+ret false
+end
+i = ulong 0
+while lt i n bound 65536
+m = read 0 hd i sub n i
+if le m 0
+ret false
+end
+i = add i ulong m
+end
+put ptrs 0 add get ptrs 0 n
+ret true
+end
+fn whole s view uchar * to bool
+for j ulong len s bound 8
+if ne get hd j get s j
+ret false
+end
+end
+ret true
+end
+fn decnum n ulong to ulong
+v = ulong 0
+for i ulong n bound 4
+v = add mul v 256 ulong get hd i
+end
+ret v
+end
+fn tlv tag uchar limit ulong to bool
+if not take 2
+ret false
+end
+if ne get hd 0 tag
+ret false
+end
+n = ulong get hd 1
+if ge n 128
+n = sub n 128
+if or eq n 0 gt n 4
+ret false
+end
+if not take n
+ret false
+end
+if eq get hd 0 0
+ret false
+end
+n = decnum n
+if lt n 128
+ret false
+end
+end
+if gt add get ptrs 0 n limit
+ret false
+end
+put ptrs 1 n
+ret true
+end
+fn im_begin to bool
+if not take 1
+ret false
+end
+put ptrs 4 ulong get hd 0
+put ptrs 0 0
+if not tlv 48 67108864
+ret false
+end
+limit = add get ptrs 0 get ptrs 1
+put ptrs 2 limit
+if not tlv 22 limit
+ret false
+end
+if or ne get ptrs 1 4 not take 4
+ret false
+end
+if not whole payload
+ret false
+end
+if not tlv 22 limit
+ret false
+end
+if or ne get ptrs 1 4 not take 4
+ret false
+end
+if whole tree
+put ptrs 5 1
+else
+if not whole kernel
+ret false
+end
+put ptrs 5 2
+end
+if not tlv 22 limit
+ret false
+end
+n = get ptrs 1
+if or eq n 0 gt n 1024
+ret false
+end
+if not take n
+ret false
+end
+if not tlv 4 limit
+ret false
+end
+if lt get ptrs 1 36
+ret false
+end
+put ptrs 3 add get ptrs 0 get ptrs 1
+ret true
+end
+fn im_end to bool
+if ne get ptrs 0 get ptrs 3
+ret false
+end
+limit = get ptrs 2
+if not tlv 48 limit
+ret false
+end
+p = add get ptrs 0 get ptrs 1
+if not tlv 2 p
+ret false
+end
+if ne get ptrs 1 1
+ret false
+end
+if not take 1
+ret false
+end
+if ne get hd 0 1
+ret false
+end
+if not tlv 2 p
+ret false
+end
+n = get ptrs 1
+if or eq n 0 gt n 4
+ret false
+end
+if not take n
+ret false
+end
+if or ne get ptrs 0 p ge get hd 0 128
+ret false
+end
+if gt n 1
+if and eq get hd 0 0 lt get hd 1 128
+ret false
+end
+end
+size = decnum n
+if or eq size 0 gt size 268435456
+ret false
+end
+put ptrs 6 size
+if lt p limit
+if not tlv 160 limit
+ret false
+end
+if not take get ptrs 1
+ret false
+end
+end
+if ne get ptrs 0 limit
+ret false
+end
+ret eq read 0 hd 0 1 0
+end
+fn main to int
+if not im_begin
+ret 70
+end
+if ne get ptrs 4 80
+ret 71
+end
+if not take 4
+ret 72
+end
+if not whole version2
+ret 73
+end
+if ne write 1 hd 0 4 4
+ret 74
+end
+last = sub get ptrs 3 4
+while lt get ptrs 0 last bound 1024
+n = sub last get ptrs 0
+if gt n 65536
+n = 65536
+end
+if not take n
+ret 75
+end
+if ne write 1 hd 0 n long n
+ret 76
+end
+end
+if not take 4
+ret 77
+end
+if not whole stop2
+ret 78
+end
+if not im_end
+ret 79
+end
+for j ulong 4
+put hd j get stop2 j
+end
+if ne write 1 hd 0 4 4
+ret 80
+end
+ret 0
+end

@@ -1,0 +1,592 @@
+om3
+note AienOS read-only IM4P envelope reader for the J413 and VMA2 restore profiles.
+note Input is a mode byte followed by one DER envelope. Raw bytes never become executable.
+@region Envelope 1 0x33800000 65536
+@access Envelope 0 65536
+note Streaming decoder for Apple LZFSE v2 blocks inside the two restore image payload types.
+note Four interleaved literal states. Three sequence states. Ring carries history between blocks.
+note Bit cursor positions always count from the start of blk and can never borrow from another stream.
+@region Compressed 1 0x33810000 131080
+@access Compressed 0 131080
+@region History 1 0x33900000 262144
+@access History 0 262144
+global blk uchar 131080
+global ring uchar 262144
+global literals uchar 40000
+global codes ulong 360
+global sym ulong 1408
+global widths ulong 1408
+global deltas ulong 1408
+global extra ulong 1408
+global bases ulong 1408
+global lanes ulong 8
+global cursor ulong 20
+text unpacked "bvx-"
+global hd uchar 65536
+global ptrs ulong 20
+text payload "IM4P"
+text kernel "krnl"
+text tree "dtre"
+text version2 "bvx2"
+text stop2 "bvx$"
+fn take n ulong to bool
+if or gt n 65536 gt add get ptrs 0 n 67108864
+ret false
+end
+i = ulong 0
+while lt i n bound 65536
+m = read 0 hd i sub n i
+if le m 0
+ret false
+end
+i = add i ulong m
+end
+put ptrs 0 add get ptrs 0 n
+ret true
+end
+fn whole s view uchar * to bool
+for j ulong len s bound 8
+if ne get hd j get s j
+ret false
+end
+end
+ret true
+end
+fn decnum n ulong to ulong
+v = ulong 0
+for i ulong n bound 4
+v = add mul v 256 ulong get hd i
+end
+ret v
+end
+fn tlv tag uchar limit ulong to bool
+if not take 2
+ret false
+end
+if ne get hd 0 tag
+ret false
+end
+n = ulong get hd 1
+if ge n 128
+n = sub n 128
+if or eq n 0 gt n 4
+ret false
+end
+if not take n
+ret false
+end
+if eq get hd 0 0
+ret false
+end
+n = decnum n
+if lt n 128
+ret false
+end
+end
+if gt add get ptrs 0 n limit
+ret false
+end
+put ptrs 1 n
+ret true
+end
+fn im_begin to bool
+if not take 1
+ret false
+end
+put ptrs 4 ulong get hd 0
+put ptrs 0 0
+if not tlv 48 67108864
+ret false
+end
+limit = add get ptrs 0 get ptrs 1
+put ptrs 2 limit
+if not tlv 22 limit
+ret false
+end
+if or ne get ptrs 1 4 not take 4
+ret false
+end
+if not whole payload
+ret false
+end
+if not tlv 22 limit
+ret false
+end
+if or ne get ptrs 1 4 not take 4
+ret false
+end
+if whole tree
+put ptrs 5 1
+else
+if not whole kernel
+ret false
+end
+put ptrs 5 2
+end
+if not tlv 22 limit
+ret false
+end
+n = get ptrs 1
+if or eq n 0 gt n 1024
+ret false
+end
+if not take n
+ret false
+end
+if not tlv 4 limit
+ret false
+end
+if lt get ptrs 1 36
+ret false
+end
+put ptrs 3 add get ptrs 0 get ptrs 1
+ret true
+end
+fn im_end to bool
+if ne get ptrs 0 get ptrs 3
+ret false
+end
+limit = get ptrs 2
+if not tlv 48 limit
+ret false
+end
+p = add get ptrs 0 get ptrs 1
+if not tlv 2 p
+ret false
+end
+if ne get ptrs 1 1
+ret false
+end
+if not take 1
+ret false
+end
+if ne get hd 0 1
+ret false
+end
+if not tlv 2 p
+ret false
+end
+n = get ptrs 1
+if or eq n 0 gt n 4
+ret false
+end
+if not take n
+ret false
+end
+if or ne get ptrs 0 p ge get hd 0 128
+ret false
+end
+if gt n 1
+if and eq get hd 0 0 lt get hd 1 128
+ret false
+end
+end
+size = decnum n
+if or eq size 0 gt size 268435456
+ret false
+end
+put ptrs 6 size
+if lt p limit
+if not tlv 160 limit
+ret false
+end
+if not take get ptrs 1
+ret false
+end
+end
+if ne get ptrs 0 limit
+ret false
+end
+ret eq read 0 hd 0 1 0
+end
+fn lf_fill p ulong n ulong to bool
+if or gt add p n 131072 gt add get ptrs 0 n get ptrs 3
+ret false
+end
+i = ulong 0
+while lt i n bound 131072
+a = read 0 blk add p i sub n i
+if le a 0
+ret false
+end
+i = add i ulong a
+end
+put ptrs 0 add get ptrs 0 n
+ret true
+end
+fn lf_word p ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get blk add p i mul i 8
+end
+ret v
+end
+fn lf_field v ulong p ulong n ulong to ulong
+ret and shr v p sub shl ulong 1 n 1
+end
+fn lf_data bit ulong n ulong to ulong
+p = shr bit 3
+a = or ulong get blk p shl ulong get blk add p 1 8
+b = or ulong get blk add p 2 shl ulong get blk add p 3 8
+ret lf_field or a shl b 16 and bit 7 n
+end
+fn lf_code to ulong
+pos = get cursor 0
+p = lf_data pos 14
+n = ulong 2
+f = lf_field p 1 1
+if eq and p 1 1
+n = 3
+f = add 2 lf_field p 2 1
+end
+if eq and p 3 3
+n = 5
+f = add 4 lf_field p 3 2
+end
+if eq and p 7 7
+n = 8
+f = add 8 lf_field p 4 4
+end
+if eq and p 15 15
+n = 14
+f = add 24 shr p 4
+end
+put cursor 0 add pos n
+ret f
+end
+fn lf_expand slot ulong group ulong s ulong to void
+n = ulong 0
+v = s
+if and lt group 2 ge s 16
+if eq group 0
+if eq s 16
+n = 2
+end
+if eq s 17
+n = 3
+v = 20
+end
+if eq s 18
+n = 5
+v = 28
+end
+if eq s 19
+n = 8
+v = 60
+end
+else
+if eq s 16
+n = 3
+end
+if eq s 17
+n = 5
+v = 24
+end
+if eq s 18
+n = 8
+v = 56
+end
+if eq s 19
+n = 11
+v = 312
+end
+end
+end
+if eq group 2
+n = shr s 2
+v = sub shl add 4 and s 3 n 4
+end
+put bases slot v
+put extra slot n
+end
+fn lf_entries group ulong s ulong f ulong size ulong dst ulong to bool
+k = ulong 0
+while lt shl f k size bound 11
+k = add k 1
+end
+cut = sub shr mul 2 size k f
+for j ulong f bound 1024
+w = k
+delta = ulong 0
+if lt j cut
+delta = sub shl add f j k size
+else
+if eq k 0
+ret false
+end
+w = sub k 1
+delta = shl sub j cut w
+end
+idx = add dst j
+put sym idx s
+put widths idx w
+put deltas idx delta
+lf_expand idx group s
+end
+ret true
+end
+fn lf_table group ulong first ulong count ulong offset ulong size ulong to bool
+used = ulong 0
+for s ulong count bound 256
+f = get codes add first s
+if gt add used f size
+ret false
+end
+if ne f 0
+if not lf_entries group s f size add offset used
+ret false
+end
+used = add used f
+end
+end
+ret eq used size
+end
+fn lf_setup length ulong to bool
+limit = mul length 8
+put cursor 0 256
+for i ulong 360
+if ge get cursor 0 limit
+ret false
+end
+put codes i lf_code
+end
+p = get cursor 0
+if or gt p limit ge sub limit p 8
+ret false
+end
+if not lf_table 0 0 20 0 64
+ret false
+end
+if not lf_table 1 20 20 64 64
+ret false
+end
+if not lf_table 2 40 64 128 256
+ret false
+end
+ret lf_table 3 104 256 384 1024
+end
+fn lf_span low ulong high ulong pad ulong to bool
+if or gt low high gt pad mul 8 sub high low
+ret false
+end
+put cursor 1 mul 8 low
+put cursor 2 sub mul 8 high pad
+put cursor 3 0
+ret true
+end
+fn lf_read lane ulong base ulong to ulong
+idx = add base get lanes lane
+addbits = get extra idx
+width = add get widths idx addbits
+curr = get cursor 2
+if lt curr add width get cursor 1
+put cursor 3 1
+ret 0
+end
+curr = sub curr width
+put cursor 2 curr
+bits = lf_data curr width
+put lanes lane add get deltas idx shr bits addbits
+ret add get bases idx and bits sub shl ulong 1 addbits 1
+end
+fn lf_flush n ulong to bool
+i = ulong 0
+while lt i n bound 262144
+r = write 1 ring i sub n i
+if le r 0
+ret false
+end
+i = add i ulong r
+end
+ret true
+end
+fn lf_emit c uchar to bool
+i = get cursor 4
+put ring and i 262143 c
+i = add i 1
+put cursor 4 i
+if eq and i 262143 0
+ret lf_flush 262144
+end
+ret true
+end
+fn lf_copy curr ulong l ulong m ulong distance ulong to int
+for j ulong l bound 315
+if not lf_emit get literals add curr j
+ret 91
+end
+end
+if and gt m 0 or eq distance 0 gt distance get cursor 4
+ret 92
+end
+for j ulong m bound 2359
+idx = and sub get cursor 4 distance 262143
+if not lf_emit get ring idx
+ret 91
+end
+end
+ret 0
+end
+fn lf_sequences n ulong lits ulong limit ulong to int
+curr = ulong 0
+distance = ulong 0
+for i ulong n bound 10000
+l = lf_read 4 0
+m = lf_read 5 64
+d = lf_read 6 128
+if ne get cursor 3 0
+ret 89
+end
+if gt add curr l lits
+ret 90
+end
+if gt add add get cursor 4 l m limit
+ret 90
+end
+if ne d 0
+distance = d
+end
+failure = lf_copy curr l m distance
+if ne failure 0
+ret failure
+end
+curr = add curr l
+end
+if or ne get cursor 4 limit gt sub lits curr 3
+ret 93
+end
+if ne get cursor 2 add get cursor 1 64
+ret 94
+end
+ret 0
+end
+fn lf_states b ulong c ulong to bool
+for i ulong 4
+put lanes i lf_field b mul 10 i 10
+end
+for i ulong 3
+put lanes add i 4 lf_field c add 32 mul i 10 10
+end
+if or or ge get lanes 4 64 ge get lanes 5 64 ge get lanes 6 256
+ret false
+end
+ret true
+end
+fn lf_header a ulong b ulong c ulong to int
+l = lf_field a 0 20
+n = lf_field a 40 20
+msize = lf_field b 40 20
+h = lf_field c 0 32
+if or or gt l 40000 ne and l 3 0 gt n 10000
+ret 81
+end
+if or or lt h 32 gt h 800 lt msize 8
+ret 82
+end
+if or or ne shr a 63 0 ne shr b 63 0 ne shr c 62 0
+ret 83
+end
+ret 0
+end
+fn lf_literals h ulong endpos ulong a ulong to int
+if not lf_span h endpos sub 7 lf_field a 60 3
+ret 87
+end
+l = lf_field a 0 20
+for i ulong l bound 40000
+put literals i uchar lf_read and i 3 384
+end
+if or ne get cursor 3 0 ne get cursor 1 get cursor 2
+ret 88
+end
+ret 0
+end
+fn lf_v2 raw ulong to int
+if not lf_fill 8 24
+ret 80
+end
+a = lf_word 8
+b = lf_word 16
+c = lf_word 24
+if not lf_states b c
+ret 84
+end
+x = lf_header a b c
+if ne x 0
+ret x
+end
+h = lf_field c 0 32
+endpos = add h lf_field a 20 20
+next = add endpos lf_field b 40 20
+if not lf_fill 32 sub next 32
+ret 85
+end
+if not lf_setup h
+ret 86
+end
+res = lf_literals h endpos a
+if ne res 0
+ret res
+end
+if not lf_span endpos next sub 7 lf_field b 60 3
+ret 89
+end
+ret lf_sequences lf_field a 40 20 lf_field a 0 20 add get cursor 4 raw
+end
+fn lf_main to int
+count = ulong 0
+while lt get ptrs 0 get ptrs 3 bound 65536
+if not take 4
+ret 72
+end
+if whole stop2
+if or eq count 0 not im_end
+ret 73
+end
+if ne get ptrs 6 get cursor 4
+ret 74
+end
+if not lf_flush and get cursor 4 262143
+ret 75
+end
+ret 0
+end
+simple = whole unpacked
+if and not simple not whole version2
+ret 76
+end
+if not lf_fill 4 4
+ret 77
+end
+raw = and lf_word 4 4294967295
+if or eq raw 0 gt add get cursor 4 raw 268435456
+ret 78
+end
+if simple
+if not lf_fill 0 raw
+ret 79
+end
+for i ulong raw bound 131072
+if not lf_emit get blk i
+ret 91
+end
+end
+else
+rc = lf_v2 raw
+if ne rc 0
+ret rc
+end
+end
+count = add count 1
+end
+ret 95
+end
+fn main to int
+if not im_begin
+ret 70
+end
+if ne get ptrs 4 88
+ret 71
+end
+ret lf_main
+end

@@ -1,0 +1,288 @@
+om3
+note AienOS EL2 supervisor running on the AienOS freestanding target.
+@region ExecutionContext 1 0x35000000 320
+@access ExecutionContext 0 320
+global ctx uchar 320
+text start "AienOS OM-3 running at EL2.\n"
+global box uchar 4080
+global runstate ulong 32
+text failtag "Guest exit ESR FAR HPFAR PC "
+text hc0 "Guest HVC #"
+text closed "AienOS regained EL2 after the guest exited.\n"
+text denied "Invalid guest transfer rejected.\n"
+text ctrs "Cursor events delivered to EL2 "
+text unknown "Unimplemented guest port "
+text faulttag "Guest translation fault.\n"
+global zbuf uchar 32
+text znums "0123456789abcdef"
+text ztab "\t"
+text zeol "\n"
+text zspace " "
+text zslash "/"
+text zdot "."
+text vidtag "AienOS EL2 received an 800 by 600 guest frame.\n"
+text bootpass "Guest reached its event loop on the standalone supervisor.\n"
+text ttytag "Virtual PL011 transmitted and reported an empty FIFO.\n"
+text scopetag "AienOS issued a request across the Mac workspace port.\n"
+fn ztext s view uchar * to void
+if ne write 1 s 0 len s long len s
+exit 69
+end
+end
+fn zhex v ulong n ulong to void
+for i ulong n bound 16
+put zbuf sub sub n 1 i get znums and v 15
+v = shr v 4
+end
+if ne write 1 zbuf 0 n long n
+exit 69
+end
+end
+fn znum v ulong to void
+i = ulong 32
+while ge i 12 bound 21
+i = sub i 1
+put zbuf i uchar add 48 rem v 10
+v = div v 10
+if eq v 0
+if ne write 1 zbuf i sub 32 i long sub 32 i
+exit 69
+end
+ret
+end
+end
+exit 68
+end
+fn xreg off ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get ctx add off i mul i 8
+end
+ret v
+end
+fn xset off ulong value ulong to void
+for i ulong 8
+put ctx add off i uchar and shr value mul i 8 255
+end
+end
+fn addrset off ulong value ulong to void
+for i ulong 8
+put box add off i uchar and shr value mul i 8 255
+end
+end
+fn addrget off ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get box add off i mul i 8
+end
+ret v
+end
+fn window p ulong n ulong wr bool to bool
+last = ulong 0x72000000
+if eq get runstate 1 71
+last = 0xa5000000
+end
+if or or lt p 0x70000000 ge p last or eq n 0 gt n 4072
+ret false
+end
+if gt n sub last p
+ret false
+end
+if ge p 0x70fc0000
+ret true
+end
+if wr
+ret false
+end
+ret le add p n add 0x70000000 get runstate 0
+end
+fn transfer p ulong n ulong wr bool to bool
+if not window p n wr
+ret false
+end
+addrset 0 p
+if wr
+ret eq write 109 box 0 add n 8 long add n 8
+end
+ret eq read 109 box 0 add n 8 long add n 8
+end
+fn action op ulong p ulong n ulong to bool
+if eq op 257
+if not transfer p n false
+ret false
+end
+ret eq write 1 box 8 n long n
+end
+if eq op 45
+if ne n 16
+ret false
+end
+addrset 8 0x534f4e454941
+addrset 16 1
+ret transfer p 16 true
+end
+if eq op 351
+if ne n 1
+ret false
+end
+if not transfer p n false
+ret false
+end
+if ne ulong get box 8 add 80 get runstate 3
+ret false
+end
+put runstate 3 add get runstate 3 1
+ret true
+end
+ztext unknown
+znum op
+ztext zeol
+ret false
+end
+fn full_action op ulong p ulong n ulong to ulong
+if eq op 257
+if action op p n
+ret n
+end
+ret not ulong 0
+end
+if or eq op 261 eq op 269
+ret n
+end
+if and eq op 7 eq n 40
+addrset 8 0x0000025800000320
+addrset 16 1
+addrset 24 0
+addrset 32 0x0000032000000000
+addrset 40 1920000
+if transfer p 40 true
+ret 40
+end
+end
+if and eq op 12 eq n 2097152
+addrset 0 p
+if eq read 111 box 0 16 16
+ret n
+end
+end
+if and eq op 264 eq n 1920032
+addrset 0 p
+if eq write 111 box 0 16 16
+ztext vidtag
+put runstate 4 add get runstate 4 1
+ret n
+end
+end
+if and eq op 262 eq n 1
+put runstate 5 add get runstate 5 1
+ret 1
+end
+if or or eq op 0 eq op 46 eq op 60
+ret 0
+end
+if eq op 45
+if action op p n
+ret n
+end
+end
+ret not ulong 0
+end
+fn plio esr ulong to bool
+if ne and shr esr 26 63 36
+ret false
+end
+if or eq and esr 0x1000000 0 ne and shr esr 22 3 0
+ret false
+end
+ipa = or shl and xreg 288 0xfffffffff0 8 and xreg 280 4095
+reg = and shr esr 16 31
+if and eq ipa 0x20010000 ne and esr 64 0
+if eq reg 31
+ret false
+end
+put runstate 9 and xreg mul reg 8 255
+else
+if or ne ipa 0x20010018 ne and esr 64 0
+ret false
+end
+if ne reg 31
+xset mul reg 8 0x90
+end
+put runstate 10 1
+end
+xset 256 add xreg 256 4
+ret true
+end
+fn describe to void
+ztext failtag
+for i ulong 3
+zhex xreg add 272 mul i 8 16
+ztext zspace
+end
+zhex xreg 256 16
+ztext zeol
+end
+fn operate to int
+if ne read 110 box 0 32 32
+ret 41
+end
+put runstate 0 addrget 8
+put runstate 1 addrget 16
+if ne addrget 24 16384
+ret 42
+end
+xset 256 addrget 0
+xset 264 0x3c5
+for i ulong 10000
+if ne read 108 ctx 0 320 320
+ret 43
+end
+esr = xreg 272
+if eq esr 0x5a000042
+if eq get runstate 1 77
+if and and eq get runstate 9 90 eq get runstate 10 1 eq xreg 0 0x90
+ztext ttytag
+ret 0
+end
+ret 97
+end
+ztext closed
+ztext ctrs
+znum get runstate 3
+ztext zeol
+if ne xreg 0 0
+ret int and xreg 0 255
+end
+if ne get runstate 3 3
+ret 44
+end
+ret 0
+end
+if eq esr 0x5a000041
+if eq get runstate 1 71
+r = full_action xreg 0 xreg 8 xreg 16
+xset 0 r
+if and ge get runstate 4 2 gt get runstate 5 0
+ztext bootpass
+ret 0
+end
+else
+if not action xreg 0 xreg 8 xreg 16
+ztext denied
+ret 46
+end
+xset 0 xreg 16
+end
+else
+if not plio esr
+describe
+ret 45
+end
+end
+end
+ret 47
+end
+fn main to int
+ztext start
+ret operate
+end

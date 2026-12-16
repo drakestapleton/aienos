@@ -1,0 +1,8 @@
+AienOS monitor entered EL2.
+AienOS OM-3 running at EL2.
+AienOS entered guest EL1.
+Guest transport answered on the virtual board.
+AienOS charged the next independent cursor.
+AienOS regained EL2 after the guest exited.
+Cursor events delivered to EL2 3
+exit=0

@@ -1,0 +1,38 @@
+om3
+note AienOS publication filter. One input byte describes five decision bits.
+@region trace 1 0x20000000 3
+@access trace 0 3
+global data0 uchar 3
+fn cg_publish awake bool authorized bool current bool matched bool bounded bool to bool
+ret and awake and authorized and current and matched bounded
+end
+fn main to int
+put data0 2 10
+for i ulong 4097
+n = read 0 data0 0 1
+if eq n 0
+ret 0
+end
+if ne n 1
+ret 70
+end
+j = ulong get data0 0
+if gt j 31
+ret 65
+end
+a = ne and j 16 0
+d = ne and j 8 0
+s = ne and j 4 0
+c = ne and j 2 0
+r = ne and j 1 0
+if cg_publish a d s c r
+put data0 1 49
+else
+put data0 1 48
+end
+if ne write 1 data0 1 2 2
+ret 71
+end
+end
+ret 72
+end

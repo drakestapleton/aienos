@@ -1,0 +1,27 @@
+# Build outputs and compiler intermediates
+build/
+*.bin
+*.raw
+*.front
+*.opt
+*.joint
+*.lowered
+*.ng
+*.efi
+*.aefi
+*.tmp
+*.out
+
+# Private local VM disks, Apple restore images, model weights, and app bundles
+*.img
+*.im4p
+*.lzfse
+*.oracle
+*.native
+*.app/
+*.PAK
+*.wav
+*.gguf
+*.ck
+*.aiscene
+.DS_Store

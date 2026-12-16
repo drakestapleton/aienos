@@ -1,0 +1,32 @@
+om3
+note AienOS guest I/O test using the same virtual ports as the full kernel.
+@region LabData 1 0x35000000 64
+@access LabData 0 64
+global scratch uchar 64
+text on "AienOS entered guest EL1.\n"
+text ready "Guest transport answered on the virtual board.\n"
+text hello "AienOS charged the next independent cursor.\n"
+fn main to int
+if ne write 1 on 0 len on long len on
+ret 32
+end
+if ne read 45 scratch 0 16 16
+ret 33
+end
+if or ne get scratch 0 65 ne get scratch 8 1
+ret 34
+end
+if ne write 1 ready 0 len ready long len ready
+ret 35
+end
+for i ulong 3
+put scratch 0 uchar add 80 i
+if ne write 95 scratch 0 1 1
+ret 36
+end
+end
+if ne write 1 hello 0 len hello long len hello
+ret 37
+end
+ret 0
+end

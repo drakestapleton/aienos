@@ -1,0 +1,323 @@
+om3
+@region transcript 1 0x31000000 768
+@access transcript 0 768
+global vc_buf uchar 2
+global mstate ulong 48
+global mwords ulong 100
+global mend ulong 100
+global mline uchar 768
+text ms_preamble "hey|hello|hi|ok|okay|please|um|uh|so"
+text ms_call "aien|ayen|aian|aiden|ian|aion|allen|aileen|iron|ai"
+text ms_polite "can|could|would|will"
+text ms_you "you"
+text ms_status "status"
+text ms_front "please|kindly|just"
+text sa_please "please"
+note AienOS Mac virtual computer requests. Only complete explicit turns issue effects.
+text mx_open "start|open|boot|show|launch"
+text mx_pause "pause|suspend"
+text mx_resume "resume|continue|unpause"
+text mx_hide "hide|minimize"
+text mx_turnoff "shutdown"
+text mx_shut "shut"
+text mx_down "down"
+text mx_noun "macos"
+text mx_mac "mac|macintosh"
+text mx_os "os|workspace"
+text mx_o "o"
+text mx_s "s"
+text mx_whose "my|the"
+text mx_extra "workspace|guest"
+text mx_wait "The Mac workspace is busy. Ask for macOS status in a moment."
+text mx_silent "The Mac workspace is unavailable on this boot."
+text mx_failure "The Mac workspace reported a fault. Your canvas is still available."
+text mx_off "The Mac workspace is shut down."
+text mx_on "The Mac virtual machine is running."
+text mx_asleep "The Mac workspace is paused."
+text mx_stopping "macOS has a shutdown request."
+text mx_starting "Opening the Mac workspace."
+text mx_restarting "Resuming the Mac workspace."
+text mx_hiding "Hiding the Mac workspace."
+text mx_pausing "Pausing the Mac workspace."
+text mx_stoppingnow "Requesting a clean shutdown from macOS."
+text mx_type "Use the AienOS menu or type Shut down macOS. Your host stays on."
+text mx_blocked "That request does not apply to the current Mac workspace state."
+text mx_label "macOS"
+
+fn mn_lower c uchar to uchar
+if and ge c 65 le c 90
+ret uchar add ulong c 32
+end
+ret c
+end
+fn mn_word c uchar to bool
+if ge c 128
+ret true
+end
+if and ge c 48 le c 57
+ret true
+end
+if and ge c 65 le c 90
+ret true
+end
+ret and ge c 97 le c 122
+end
+fn mn_split n ulong to bool
+if ge n 768
+ret false
+end
+put mstate 0 n
+put mline n 0
+off = ulong 0
+count = ulong 0
+while lt off n bound 768
+if mn_word get mline off
+if eq count 96
+ret false
+end
+put mwords count off
+while lt off n bound 768
+if not mn_word get mline off
+break
+end
+off = add off 1
+end
+put mend count off
+count = add count 1
+else
+off = add off 1
+end
+end
+put mstate 1 count
+ret ne count 0
+end
+fn mn_is i ulong s view uchar * to bool
+if ge i get mstate 1
+ret false
+end
+b = get mwords i
+n = sub get mend i b
+j = ulong 0
+while lt j len s bound 320
+start = j
+matchword = true
+while lt j len s bound 320
+c = get s j
+if eq c 124
+break
+end
+pos = sub j start
+if ge pos n
+matchword = false
+else
+if ne mn_lower get mline add pos b c
+matchword = false
+end
+end
+j = add j 1
+end
+if and matchword eq n sub j start
+ret true
+end
+j = add j 1
+end
+ret false
+end
+fn mn_lead to ulong
+i = ulong 0
+put mstate 18 0
+for j ulong 6
+if mn_is i ms_call
+put mstate 18 1
+i = add i 1
+else
+if or mn_is i ms_preamble mn_is i ms_front
+i = add i 1
+else
+if and mn_is i ms_polite mn_is add i 1 ms_you
+i = add i 2
+put mstate 18 1
+else
+break
+end
+end
+end
+end
+ret i
+end
+fn mx_match i ulong to ulong
+q = i
+op = ulong 0
+if mn_is q mx_open
+op = 1
+end
+if mn_is q mx_pause
+op = 2
+end
+if mn_is q mx_resume
+op = 3
+end
+if mn_is q mx_hide
+op = 4
+end
+if mn_is q mx_turnoff
+op = 5
+end
+if and mn_is q mx_shut mn_is add q 1 mx_down
+q = add q 1
+op = 5
+end
+if mn_is q ms_status
+op = 6
+end
+if ne op 0
+q = add q 1
+end
+if mn_is q mx_whose
+q = add q 1
+end
+if mn_is q mx_noun
+q = add q 1
+else
+if not mn_is q mx_mac
+ret 0
+end
+q = add q 1
+if mn_is q mx_os
+q = add q 1
+else
+if not and mn_is q mx_o mn_is add q 1 mx_s
+ret 0
+end
+q = add q 2
+end
+end
+if mn_is q mx_extra
+q = add q 1
+end
+if and eq op 0 mn_is q ms_status
+q = add q 1
+op = 6
+end
+if mn_is q sa_please
+q = add q 1
+end
+if ne q get mstate 1
+ret 0
+end
+ret op
+end
+fn mx_admit state ulong command ulong to bool
+if eq command 1
+ret or eq state 1 or eq state 3 eq state 4
+end
+if eq command 2
+ret eq state 3
+end
+if eq command 3
+ret eq state 4
+end
+if eq command 4
+ret or eq state 3 eq state 4
+end
+if eq command 5
+ret eq state 3
+end
+ret false
+end
+
+fn vm_admit state ulong command ulong to bool
+if eq command 1
+ret or eq state 1 or eq state 3 eq state 4
+end
+if eq command 2
+ret eq state 3
+end
+if eq command 3
+ret eq state 4
+end
+if eq command 4
+ret or eq state 3 eq state 4
+end
+if eq command 5
+ret eq state 3
+end
+ret false
+end
+fn vc_oracle st ulong cmd ulong to bool
+if eq st 1
+ret eq cmd 1
+end
+if eq st 3
+ret or or eq cmd 1 eq cmd 2 or eq cmd 4 eq cmd 5
+end
+if eq st 4
+ret or eq cmd 1 or eq cmd 3 eq cmd 4
+end
+ret false
+end
+fn vc_matrix to bool
+for st ulong 256
+for cmd ulong 256
+v = vc_oracle st cmd
+if ne mx_admit st cmd v
+ret false
+end
+if ne vm_admit st cmd v
+ret false
+end
+end
+end
+ret true
+end
+fn main to int
+if not vc_matrix
+ret 72
+end
+row = ulong 0
+op = ulong 0
+n = ulong 0
+for j ulong 65536
+b = read 0 vc_buf 0 1
+if eq b 0
+if or ne n 0 eq row 0
+ret 70
+end
+ret 0
+end
+if ne b 1
+ret 71
+end
+x = get vc_buf 0
+if eq n 0
+if or lt x 48 gt x 54
+ret 73
+end
+op = sub ulong x 48
+else
+if eq x 10
+if not mn_split sub n 1
+ret 74
+end
+actual = mx_match mn_lead
+if ne actual op
+ret 75
+end
+row = add row 1
+put vc_buf 0 uchar add actual 48
+put vc_buf 1 10
+if ne write 1 vc_buf 0 2 2
+ret 76
+end
+n = ulong 0
+continue
+end
+if ge n 768
+ret 77
+end
+put mline sub n 1 x
+end
+n = add n 1
+end
+ret 78
+end

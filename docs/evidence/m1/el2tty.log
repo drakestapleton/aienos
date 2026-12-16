@@ -1,0 +1,4 @@
+AienOS monitor entered EL2.
+AienOS OM-3 running at EL2.
+Virtual PL011 transmitted and reported an empty FIFO.
+exit=0

@@ -1,0 +1,449 @@
+om3
+note Read the unmodified macOS arm64e kernel collection as an ordered fileset.
+note Input V or J followed by the decoded file. Validate every inner header before publishing the index.
+@region KernelIndex 1 0x33c00000 131072
+@access KernelIndex 0 131072
+global kc uchar 131072
+global kcmeta ulong 36
+global kcseg ulong 32
+global kcmod ulong 1024
+text kc_sys "com.apple.kernel"
+text kc_vic "com.apple.driver.AppleARMGIC"
+text kc_vhw "com.apple.driver.AppleVirtualPlatform"
+text kc_aic "com.apple.driver.AppleInterruptControllerV2"
+text kc_m2 "com.apple.driver.AppleT8112PMGR"
+text kc_neural "com.apple.driver.AppleT8112PCIe"
+text kc_start "__TEXT"
+text kc_set "__PRELINK_TEXT"
+text kc_view "profile"
+text kc_range "segment"
+text kc_entry "entry"
+text kc_index "file"
+text kc_sum "summary"
+text kc_phys "J413"
+text kc_vm "VMA2"
+global zbuf uchar 32
+text znums "0123456789abcdef"
+text ztab "\t"
+text zeol "\n"
+text zspace " "
+text zslash "/"
+text zdot "."
+fn ztext s view uchar * to void
+if ne write 1 s 0 len s long len s
+exit 69
+end
+end
+fn zhex v ulong n ulong to void
+for i ulong n bound 16
+put zbuf sub sub n 1 i get znums and v 15
+v = shr v 4
+end
+if ne write 1 zbuf 0 n long n
+exit 69
+end
+end
+fn znum v ulong to void
+i = ulong 32
+while ge i 12 bound 21
+i = sub i 1
+put zbuf i uchar add 48 rem v 10
+v = div v 10
+if eq v 0
+if ne write 1 zbuf i sub 32 i long sub 32 i
+exit 69
+end
+ret
+end
+end
+exit 68
+end
+fn ku p ulong to ulong
+v = ulong 0
+for i ulong 4
+v = or v shl ulong get kc add p i mul i 8
+end
+ret v
+end
+fn kw p ulong to ulong
+ret or ku p shl ku add p 4 32
+end
+fn kname p ulong n ulong s view uchar * to bool
+if le n len s
+ret false
+end
+for i ulong len s bound 120
+if ne get kc add p i get s i
+ret false
+end
+end
+ret eq get kc add p len s 0
+end
+fn kstring p ulong n ulong to bool
+for i ulong n bound 256
+v = get kc add p i
+if eq v 0
+ret gt i 0
+end
+if or lt v 33 gt v 126
+ret false
+end
+end
+ret eq n 16
+end
+fn ksegment p ulong n ulong to bool
+idx = get kcmeta 0
+if or ge idx 32 lt n 72
+ret false
+end
+if ne n add 72 mul ku add p 64 80
+ret false
+end
+if not kstring add p 8 16
+ret false
+end
+va = kw add p 24
+off = kw add p 40
+bytes = kw add p 48
+if eq idx 0
+if or ne off 0 not kname add p 8 16 kc_start
+ret false
+end
+if or ne shr va 48 0xffff ne and va 16383 0
+ret false
+end
+put kcmeta 5 va
+end
+if or ne off get kcmeta 4 ne sub va get kcmeta 5 off
+ret false
+end
+if or eq bytes 0 gt bytes sub 268435456 off
+ret false
+end
+if ne kw add p 32 bytes
+ret false
+end
+if kname add p 8 16 kc_set
+put kcmeta 6 off
+put kcmeta 7 add off bytes
+end
+put kcseg idx p
+put kcmeta 4 add off bytes
+put kcmeta 0 add idx 1
+ret true
+end
+fn kaccess p ulong to bool
+prot = ku add p 60
+top = ku add p 56
+if or gt top 7 eq prot 0
+ret false
+end
+if or ne and prot top prot eq and prot 6 6
+ret false
+end
+if ne and prot 4 0
+pc = get kcmeta 3
+v = kw add p 24
+if and ge pc v lt sub pc v kw add p 48
+put kcmeta 8 add get kcmeta 8 1
+end
+end
+ret true
+end
+fn ktarget p ulong n ulong to void
+if kname p n kc_sys
+put kcmeta 10 add get kcmeta 10 1
+end
+if kname p n kc_vic
+put kcmeta 11 1
+end
+if kname p n kc_vhw
+put kcmeta 12 1
+end
+if kname p n kc_aic
+put kcmeta 13 1
+end
+if kname p n kc_m2
+put kcmeta 14 1
+end
+end
+fn kmodule p ulong n ulong to bool
+idx = get kcmeta 1
+if or or ge idx 1024 le n 32 gt n 288
+ret false
+end
+if or ne ku add p 24 32 ne ku add p 28 0
+ret false
+end
+name0 = add p 32
+size0 = sub n 32
+if not kstring name0 size0
+ret false
+end
+pos = kw add p 16
+if or lt pos get kcmeta 6 gt add pos 32 get kcmeta 7
+ret false
+end
+if ne kw add p 8 add get kcmeta 5 pos
+ret false
+end
+if eq idx 0
+if not kname name0 size0 kc_sys
+ret false
+end
+else
+prev = kw add get kcmod sub idx 1 16
+if lt pos add prev 32
+ret false
+end
+end
+put kcmod idx p
+put kcmeta 1 add idx 1
+ktarget name0 size0
+ret true
+end
+fn kcommand p ulong n ulong to bool
+kind = ku p
+if eq kind 0x19
+ret ksegment p n
+end
+if eq kind 0x80000035
+ret kmodule p n
+end
+if eq kind 5
+if or ne n 288 ne get kcmeta 3 0
+ret false
+end
+if or ne ku add p 8 6 ne ku add p 12 68
+ret false
+end
+put kcmeta 3 kw add p 272
+ret ne get kcmeta 3 0
+end
+if eq kind 0x1b
+if or ne n 24 ne get kcmeta 2 0
+ret false
+end
+put kcmeta 2 add p 8
+ret true
+end
+if eq kind 0x80000034
+if ne n 16
+ret false
+end
+put kcmeta 15 add ku add p 8 ku add p 12
+ret true
+end
+return0 = and eq kind 0x32 eq n 24
+ret return0
+end
+fn kprofile to bool
+if eq get kcmeta 18 86
+if or ne get kcmeta 11 1 ne get kcmeta 12 1
+ret false
+end
+ret and eq get kcmeta 13 0 eq get kcmeta 14 0
+end
+if eq get kcmeta 18 74
+if or ne get kcmeta 13 1 ne get kcmeta 14 1
+ret false
+end
+ret and eq get kcmeta 11 0 eq get kcmeta 12 0
+end
+ret false
+end
+fn kindex to int
+if or ne ku 0 0xfeedfacf ne ku 4 0x100000c
+ret 70
+end
+if or ne ku 8 0xc0000002 ne ku 12 12
+ret 71
+end
+cnt = ku 16
+lim = add 32 ku 20
+if or or gt cnt 2048 lt cnt 6 gt lim 32768
+ret 72
+end
+p = ulong 32
+for i ulong cnt bound 2048
+if gt add p 8 lim
+ret 73
+end
+n = ku add p 4
+if or or ne and n 7 0 lt n 8 gt add p n lim
+ret 74
+end
+if not kcommand p n
+put kcmeta 22 p
+ret 75
+end
+p = add p n
+end
+if or or ne p lim eq get kcmeta 2 0 ne get kcmeta 10 1
+ret 76
+end
+if or or eq get kcmeta 3 0 ne and get kcmeta 3 3 0 gt get kcmeta 15 get kcmeta 4
+ret 77
+end
+for i ulong get kcmeta 0 bound 32
+if not kaccess get kcseg i
+ret 78
+end
+end
+if or ne get kcmeta 8 1 lt get kcmeta 6 lim
+ret 79
+end
+if not kprofile
+ret 80
+end
+ret 0
+end
+fn kread p ulong n ulong to bool
+while ne n 0 bound 65536
+r = read 0 kc p n
+if le r 0
+ret false
+end
+p = add p ulong r
+n = sub n ulong r
+end
+ret true
+end
+fn kskip n ulong to bool
+while ne n 0 bound 4096
+size0 = n
+if gt size0 65536
+size0 = 65536
+end
+if not kread 65536 size0
+ret false
+end
+n = sub n size0
+end
+ret true
+end
+fn kinner idx ulong to int
+p = get kcmod idx
+pos = kw add p 16
+if lt pos get kcmeta 20
+ret 81
+end
+if not kskip sub pos get kcmeta 20
+ret 82
+end
+if not kread 65536 32
+ret 83
+end
+if or ne ku 65536 0xfeedfacf ne ku 65540 0x100000c
+ret 84
+end
+type0 = ku 65548
+if or and eq idx 0 ne type0 2 and gt idx 0 ne type0 11
+ret 85
+end
+last = get kcmeta 7
+if lt add idx 1 get kcmeta 1
+last = kw add get kcmod add idx 1 16
+end
+if gt add add pos 32 ku 65556 last
+ret 86
+end
+put kcmeta 20 add pos 32
+ret 0
+end
+fn kshow p ulong n ulong to void
+for i ulong n bound 256
+if eq get kc add p i 0
+if ne write 1 kc p i long i
+exit 69
+end
+ret
+end
+end
+if and eq n 16 eq write 1 kc p n long n
+ret
+end
+exit 68
+end
+fn kprint to void
+ztext kc_view
+ztext ztab
+if eq get kcmeta 18 74
+ztext kc_phys
+else
+ztext kc_vm
+end
+ztext ztab
+for i ulong 16
+zhex ulong get kc add get kcmeta 2 i 2
+end
+ztext zeol
+ztext kc_entry
+ztext ztab
+zhex get kcmeta 3 16
+ztext ztab
+zhex sub get kcmeta 3 get kcmeta 5 16
+ztext zeol
+for i ulong get kcmeta 0 bound 32
+p = get kcseg i
+ztext kc_range
+ztext ztab
+kshow add p 8 16
+ztext ztab
+zhex kw add p 24 16
+ztext ztab
+znum kw add p 40
+ztext ztab
+znum kw add p 48
+ztext ztab
+znum ku add p 60
+ztext zeol
+end
+for j ulong get kcmeta 1 bound 1024
+t = get kcmod j
+ztext kc_index
+ztext ztab
+kshow add t 32 sub ku add t 4 32
+ztext ztab
+zhex kw add t 8 16
+ztext ztab
+znum kw add t 16
+ztext zeol
+end
+ztext kc_sum
+ztext ztab
+znum get kcmeta 0
+ztext ztab
+znum get kcmeta 1
+ztext ztab
+znum get kcmeta 4
+ztext zeol
+end
+fn main to int
+if not kread 0 1
+ret 67
+end
+put kcmeta 18 ulong get kc 0
+if not kread 0 32768
+ret 68
+end
+rc = kindex
+if ne rc 0
+ret rc
+end
+put kcmeta 20 32768
+for i ulong get kcmeta 1 bound 1024
+r = kinner i
+if ne r 0
+ret r
+end
+end
+if not kskip sub get kcmeta 4 get kcmeta 20
+ret 87
+end
+if ne read 0 kc 65536 1 0
+ret 88
+end
+kprint
+ret 0
+end

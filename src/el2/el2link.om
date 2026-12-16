@@ -1,0 +1,607 @@
+om3
+note AienOS ARMv8-A freestanding linker and EL2 exception backend.
+note Lab board transport uses a PL011 at 0x09000000 and QEMU extended test exit.
+note Inputs are a one-byte profile and two AienOS v3 code units emitted by the pinned NG AArch64 port.
+note Every external address in the image is a guest or board physical address. No host API or OS imports.
+@region Capsule 1 0x36000000 6291456
+@access Capsule 0 6291456
+global img uchar 6291456
+global linkst ulong 40
+const BASE0 ulong 0x40200000
+const ROOT0 ulong 0x100000
+const BODY0 ulong 0x300000
+const IPA0 ulong 0x70000000
+const MEM0 ulong 0x44000000
+const UART0 ulong 0x09000000
+const VBAR0 ulong 0x800
+const BAD0 ulong 0x1000
+const EXIT0 ulong 0x1100
+const SVC0 ulong 0x1200
+const TX0 ulong 0x1300
+const EXEC0 ulong 0x1400
+const RETURN0 ulong 0x1600
+const FETCH0 ulong 0x1800
+const POKE0 ulong 0x1a00
+const BOARD0 ulong 0x1c00
+const VIRT0 ulong 0x1e00
+const TROOT ulong 0x4000
+const TLEAF ulong 0x8000
+text helloel "AienOS monitor entered EL2.\n"
+text nomode "AienOS requires EL2.\n"
+text faultel "AienOS EL2 exception.\n"
+const SCREEN0 ulong 0x43000000
+const DEPOSIT0 ulong 0x2000
+const FULL0 ulong 0x35000000
+
+fn readin p ulong n ulong to bool
+if gt add p n 6291456
+ret false
+end
+while ne n 0 bound 3145728
+r = read 0 img p n
+if le r 0
+ret false
+end
+p = add p ulong r
+n = sub n ulong r
+end
+ret true
+end
+fn loadword p ulong to ulong
+v = ulong 0
+for i ulong 4
+v = or v shl ulong get img add p i mul i 8
+end
+ret v
+end
+fn w32 p ulong v ulong to void
+for i ulong 4
+put img add p i uchar and shr v mul i 8 255
+end
+end
+fn w64 p ulong v ulong to void
+w32 p v
+w32 add p 4 shr v 32
+end
+fn peimage base0 ulong slot ulong to bool
+if not readin base0 4096
+ret false
+end
+if or ne loadword base0 0x5a4d ne loadword add base0 64 0x4550
+ret false
+end
+if or ne loadword add base0 68 0x3aa64 ne loadword add base0 516 3
+ret false
+end
+if ne loadword add base0 512 0x4e454941
+ret false
+end
+size0 = loadword add base0 428
+entry0 = loadword add base0 520
+if or or lt size0 8192 gt size0 2097152 ne and size0 4095 0
+ret false
+end
+if or or lt entry0 4096 ge entry0 size0 ne and entry0 3 0
+ret false
+end
+if ne loadword add base0 380 0xfc0000
+ret false
+end
+put linkst slot size0
+put linkst add slot 1 entry0
+put linkst add slot 2 loadword add base0 524
+put linkst add slot 3 add 0xfc0000 loadword add base0 376
+ret readin add base0 4096 sub size0 4096
+end
+fn relocate to bool
+note The AienOS root port uses synchronous calls at its own level. EL1 guest calls remain unchanged.
+p = add ROOT0 4096
+total = ulong 0
+done = ulong 0
+while lt p add ROOT0 get linkst 2 bound 524288
+op = loadword p
+if eq op 0xd4000822
+w32 p 0xd4000821
+total = add total 1
+end
+if eq op 0xd4000842
+w32 p 0xd4000841
+done = add done 1
+end
+p = add p 4
+end
+ret and eq total 1 ge done 1
+end
+fn here to ulong
+ret get linkst 0
+end
+fn origin p ulong to void
+if or lt p here ge p 16384
+exit 108
+end
+put linkst 0 p
+end
+fn ins v ulong to void
+p = here
+if or ge p 16384 gt v 0xffffffff
+exit 109
+end
+w32 p v
+put linkst 0 add p 4
+end
+fn movk0 reg ulong v ulong to void
+for j ulong 4
+imm = and shr v mul j 16 65535
+if eq j 0
+ins or or 0xd2800000 reg shl imm 5
+else
+if ne imm 0
+ins or or or 0xf2800000 reg shl imm 5 shl j 21
+end
+end
+end
+end
+fn mov0 dest ulong src ulong to void
+ins or or 0xaa0003e0 dest shl src 16
+end
+fn setreg op ulong r ulong value ulong to void
+movk0 r value
+ins or op r
+end
+fn cmp0 reg ulong v ulong to void
+if ge v 4096
+exit 110
+end
+ins or or 0xf100001f shl reg 5 shl v 10
+end
+fn go0 dest ulong to void
+ins or 0x14000000 and shr sub dest here 2 0x3ffffff
+end
+fn cond cc ulong dest ulong to void
+ins or or 0x54000000 cc shl and shr sub dest here 2 0x7ffff 5
+end
+fn branchslot to ulong
+pos = here
+ins 0
+ret pos
+end
+fn fix0 pos ulong cc ulong to void
+w32 pos or or 0x54000000 cc shl and shr sub here pos 2 0x7ffff 5
+end
+fn addimm d ulong n ulong off ulong to void
+ins or or or 0x91000000 d shl n 5 shl off 10
+end
+fn loadmem read0 bool d ulong n ulong off ulong to void
+op = ulong 0xf9000000
+if read0
+op = 0xf9400000
+end
+if or ne and off 7 0 gt off 32760
+exit 111
+end
+ins or or or op d shl n 5 shl off 7
+end
+fn trace0 s view uchar * to void
+movk0 16 UART0
+for i ulong len s bound 80
+movk0 17 ulong get s i
+ins 0x39000211
+end
+end
+fn shutdown0 rc ulong to void
+movk0 0 rc
+go0 EXIT0
+end
+fn vectors to void
+origin VBAR0
+for i ulong 16
+origin add VBAR0 mul i 128
+if eq i 4
+go0 SVC0
+else
+if eq i 8
+go0 RETURN0
+else
+go0 BAD0
+end
+end
+end
+origin BAD0
+trace0 faultel
+shutdown0 112
+origin EXIT0
+movk0 1 add BASE0 0x3800
+movk0 2 0x20026
+loadmem false 2 1 0
+loadmem false 0 1 8
+movk0 0 32
+ins 0xd45e0000
+ins 0xd503205f
+ins 0x17ffffff
+end
+fn initial to void
+ins 0xd5384240
+cmp0 0 8
+ready0 = branchslot
+trace0 nomode
+shutdown0 114
+fix0 ready0 0
+ins 0xd5034fdf
+ins 0xd50041bf
+movk0 0 add BASE0 0xf0000
+addimm 31 0 0
+setreg 0xd51cc000 0 add BASE0 VBAR0
+ins 0xd5033fdf
+trace0 helloel
+note A level 2 root, 36 bit intermediate addresses and 40 bit output with a 16 KiB granule.
+setreg 0xd51c2140 0 0x8002b55c
+setreg 0xd51c2100 0 add BASE0 TROOT
+setreg 0xd51c1100 0 0x80000039
+setreg 0xd51c1140 0 0x33ff
+setreg 0xd5181040 0 0x300000
+setreg 0xd51ce100 0 3
+ins 0xd51ce07f
+ins 0xd5380000
+ins 0xd51c0000
+setreg 0xd51c00a0 0 0x80000000
+setreg 0xd5181000 0 0x30d00800
+setreg 0xd518c000 0 add IPA0 get linkst 8
+ins 0xd5033f9f
+ins 0xd5033fdf
+ins 0xd50c83df
+ins 0xd5033f9f
+ins 0xd5033fdf
+note Stage the EL1 payload in separate physical memory. Do not grant a guest mapping of the capsule.
+movk0 1 add BASE0 BODY0
+movk0 2 MEM0
+movk0 3 get linkst 6
+top = here
+ins 0xf8408424
+ins 0xf8008444
+ins 0xf1002063
+cond 1 top
+ins 0xd5033f9f
+ins 0xd508751f
+ins 0xd5033f9f
+ins 0xd5033fdf
+movk0 0 0
+movk0 1 add add BASE0 ROOT0 get linkst 3
+ins 0xd61f0020
+end
+fn dispatch to void
+origin SVC0
+ins 0xd53c5203
+movk0 4 0x56000042
+ins 0xeb04007f
+cond 0 EXIT0
+movk0 4 0x56000041
+ins 0xeb04007f
+cond 1 BAD0
+cmp0 0 257
+cond 0 TX0
+cmp0 0 108
+cond 0 EXEC0
+cmp0 0 109
+cond 0 FETCH0
+cmp0 0 365
+cond 0 POKE0
+cmp0 0 110
+cond 0 BOARD0
+cmp0 0 111
+cond 0 VIRT0
+cmp0 0 367
+cond 0 DEPOSIT0
+ins 0x92800000
+ins 0xd69f03e0
+origin TX0
+mov0 0 2
+cmp0 2 0
+empty0 = branchslot
+movk0 4 UART0
+top = here
+ins 0x38401423
+ins 0x39000083
+ins 0xf1000442
+cond 1 top
+fix0 empty0 0
+ins 0xd69f03e0
+end
+fn upper to void
+if ne get linkst 1 71
+ret
+end
+start0 = add TROOT mul shr IPA0 25 8
+for i ulong 25
+p = add MEM0 shl add i 1 25
+w64 add start0 mul add i 1 8 or p 0x00400000000007fd
+end
+w64 add start0 208 or add BASE0 0xc000 3
+for j ulong 1024
+p = add add MEM0 0x34000000 mul j 16384
+w64 add 0xc000 mul j 8 or p 0x00400000000007ff
+end
+end
+fn tables to void
+upper
+w64 add TROOT mul shr IPA0 25 8 or add BASE0 TLEAF 3
+for j ulong 2048
+addr0 = mul j 16384
+desc = ulong 0
+if lt addr0 get linkst 6
+desc = or add MEM0 addr0 0x77f
+end
+if ge addr0 0xfc0000
+desc = or add MEM0 addr0 0x00400000000007ff
+end
+w64 add TLEAF mul j 8 desc
+end
+end
+fn restore_host to void
+loadmem true 3 31 0
+loadmem true 4 31 8
+ins 0xd51c4023
+ins 0xd51c4004
+for i ulong 13
+loadmem true add i 18 31 add 16 mul i 8
+end
+addimm 31 31 128
+movk0 0 320
+ins 0xd69f03e0
+end
+fn save_guest op ulong off ulong to void
+ins or op 1
+loadmem false 1 0 off
+end
+fn enter0 to void
+origin EXEC0
+cmp0 2 320
+cond 1 BAD0
+ins 0xd10203ff
+ins 0xd53c4023
+ins 0xd53c4004
+loadmem false 3 31 0
+loadmem false 4 31 8
+for i ulong 13
+loadmem false add i 18 31 add 16 mul i 8
+end
+ins 0xd51cd041
+mov0 30 1
+loadmem true 2 30 248
+ins 0xd51c4102
+loadmem true 2 30 256
+ins 0xd51c4022
+loadmem true 2 30 264
+ins 0x92400c43
+cmp0 3 5
+cond 1 BAD0
+ins 0xd51c4002
+for i ulong 31
+loadmem true i 30 mul i 8
+end
+ins 0xd69f03e0
+origin RETURN0
+ins 0xa9bf07e0
+ins 0xd53cd040
+for i ulong 29
+loadmem false add i 2 0 mul add i 2 8
+end
+ins 0xa8c10be1
+loadmem false 1 0 0
+loadmem false 2 0 8
+save_guest 0xd53c4100 248
+save_guest 0xd53c4020 256
+save_guest 0xd53c4000 264
+save_guest 0xd53c5200 272
+save_guest 0xd53c6000 280
+save_guest 0xd53c6080 288
+restore_host
+end
+fn copy0 writing bool to void
+cmp0 2 8
+cond 9 BAD0
+cmp0 2 4080
+cond 8 BAD0
+mov0 0 2
+loadmem true 3 1 0
+addimm 1 1 8
+ins 0xd1002042
+movk0 4 IPA0
+ins 0xeb04007f
+cond 3 BAD0
+ins 0xcb040063
+ins 0x8b020065
+if eq get linkst 1 71
+movk0 4 FULL0
+else
+movk0 4 0x2000000
+end
+ins 0xeb0400bf
+cond 8 BAD0
+if writing
+movk0 4 0xfc0000
+ins 0xeb04007f
+cond 3 BAD0
+else
+movk0 4 get linkst 6
+ins 0xeb0400bf
+skip = branchslot
+movk0 4 0xfc0000
+ins 0xeb04007f
+cond 3 BAD0
+fix0 skip 9
+end
+movk0 4 MEM0
+ins 0x8b030084
+if not writing
+mov0 3 1
+mov0 1 4
+mov0 4 3
+end
+top = here
+ins 0x38401423
+ins 0x38001483
+ins 0xf1000442
+cond 1 top
+ins 0xd69f03e0
+end
+fn bulkmove port ulong n ulong src ulong writing bool to void
+origin port
+if ne get linkst 1 71
+go0 BAD0
+ret
+end
+cmp0 2 16
+cond 1 BAD0
+loadmem true 3 1 0
+movk0 4 add IPA0 0xfc0000
+ins 0xeb04007f
+cond 3 BAD0
+movk0 4 sub add IPA0 FULL0 n
+ins 0xeb04007f
+cond 8 BAD0
+movk0 4 sub IPA0 MEM0
+ins 0xcb040063
+if writing
+mov0 1 3
+movk0 2 src
+else
+mov0 2 3
+movk0 1 src
+end
+movk0 3 n
+loc = here
+ins 0xf8408424
+ins 0xf8008444
+ins 0xf1002063
+cond 1 loc
+movk0 0 16
+ins 0xd69f03e0
+end
+fn ports0 to void
+enter0
+origin FETCH0
+copy0 false
+origin POKE0
+copy0 true
+origin BOARD0
+cmp0 2 32
+cond 1 BAD0
+if or eq get linkst 1 76 eq get linkst 1 71
+movk0 3 add IPA0 get linkst 7
+else
+movk0 3 add IPA0 2048
+end
+loadmem false 3 1 0
+movk0 3 get linkst 6
+loadmem false 3 1 8
+movk0 3 get linkst 1
+loadmem false 3 1 16
+movk0 3 16384
+loadmem false 3 1 24
+mov0 0 2
+ins 0xd69f03e0
+bulkmove VIRT0 2097152 add add BASE0 BODY0 get linkst 6 false
+bulkmove DEPOSIT0 1920032 SCREEN0 true
+end
+fn mutation to bool
+m = get linkst 1
+if or eq m 76 eq m 71
+ret true
+end
+origin 0x2800
+if or eq m 87 eq m 67
+if eq m 87
+movk0 4 BASE0
+else
+movk0 4 IPA0
+end
+loadmem false 31 4 0
+else
+if eq m 88
+movk0 4 add IPA0 0x1000000
+ins 0xd61f0080
+else
+if or eq m 85 eq m 79
+movk0 0 257
+if eq m 85
+movk0 1 BASE0
+else
+movk0 1 add IPA0 0x1fffff0
+end
+movk0 2 32
+ins 0xd4000822
+else
+if eq m 77
+movk0 4 0x20010000
+movk0 3 90
+ins 0x39000083
+ins 0x39406085
+mov0 0 5
+ins 0xd4000842
+else
+ret false
+end
+end
+end
+end
+movk0 0 117
+ins 0xd4000842
+p = add BODY0 2048
+for i ulong 256
+put img add p i get img add 0x2800 i
+end
+put linkst 7 2048
+ret true
+end
+fn dump0 to int
+total = add BODY0 get linkst 6
+if eq get linkst 1 71
+total = add total 2097152
+end
+p = ulong 0
+while lt p total bound 6291456
+r = write 1 img p sub total p
+if le r 0
+ret 113
+end
+p = add p ulong r
+end
+ret 0
+end
+fn main to int
+if not readin 0 1
+ret 101
+end
+put linkst 1 ulong get img 0
+if not peimage ROOT0 2
+ret 102
+end
+if not peimage BODY0 6
+ret 103
+end
+limit = ulong 0x2000000
+if eq get linkst 1 71
+limit = FULL0
+if not readin add BODY0 get linkst 6 2097152
+ret 116
+end
+end
+if ne read 0 img 0 1 0
+ret 104
+end
+if or gt get linkst 5 0x2000000 gt get linkst 9 limit
+ret 105
+end
+if not relocate
+ret 106
+end
+initial
+vectors
+dispatch
+ports0
+if not mutation
+ret 115
+end
+tables
+ret dump0
+end

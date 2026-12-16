@@ -1,0 +1,87 @@
+om3
+note AienOS read-only IM4P envelope reader for the J413 and VMA2 restore profiles.
+note Input is a mode byte followed by one DER envelope. Raw bytes never become executable.
+@region Envelope 1 0x33800000 65536
+@access Envelope 0 65536
+note Streaming decoder for Apple LZFSE v2 blocks inside the two restore image payload types.
+note Four interleaved literal states. Three sequence states. Ring carries history between blocks.
+note Bit cursor positions always count from the start of blk and can never borrow from another stream.
+@region Compressed 1 0x33810000 131080
+@access Compressed 0 131080
+@region History 1 0x33900000 262144
+@access History 0 262144
+global blk uchar 131080
+global ring uchar 262144
+global literals uchar 40000
+global codes ulong 360
+global sym ulong 1408
+global widths ulong 1408
+global deltas ulong 1408
+global extra ulong 1408
+global bases ulong 1408
+global lanes ulong 8
+global cursor ulong 20
+text unpacked "bvx-"
+global hd uchar 65536
+global ptrs ulong 20
+text payload "IM4P"
+text kernel "krnl"
+text tree "dtre"
+text version2 "bvx2"
+text stop2 "bvx$"
+fn lf_field v ulong p ulong n ulong to ulong
+ret and shr v p sub shl ulong 1 n 1
+end
+fn lf_data bit ulong n ulong to ulong
+p = shr bit 3
+a = or ulong get blk p shl ulong get blk add p 1 8
+b = or ulong get blk add p 2 shl ulong get blk add p 3 8
+ret lf_field or a shl b 16 and bit 7 n
+end
+fn lf_span low ulong high ulong pad ulong to bool
+if or gt low high gt pad mul 8 sub high low
+ret false
+end
+put cursor 1 mul 8 low
+put cursor 2 sub mul 8 high pad
+put cursor 3 0
+ret true
+end
+fn lf_read lane ulong base ulong to ulong
+idx = add base get lanes lane
+addbits = get extra idx
+width = add get widths idx addbits
+curr = get cursor 2
+if lt curr add width get cursor 1
+put cursor 3 1
+ret 0
+end
+curr = sub curr width
+put cursor 2 curr
+bits = lf_data curr width
+put lanes lane add get deltas idx shr bits addbits
+ret add get bases idx and bits sub shl ulong 1 addbits 1
+end
+fn lf_literals h ulong endpos ulong a ulong to int
+if not lf_span h endpos sub 7 lf_field a 60 3
+ret 87
+end
+l = lf_field a 0 20
+for i ulong l bound 40000
+put literals i uchar lf_read and i 3 384
+end
+if or ne get cursor 3 0 ne get cursor 1 get cursor 2
+ret 88
+end
+ret 0
+end
+fn main to int
+put widths 384 2
+put bases 384 65
+put blk 0 0
+if ne lf_literals 0 1 0x7000000000000004 0
+ret 101
+end
+w = write 1 literals 0 4
+ret lf_literals 0 1 0x6000000000000004
+end
