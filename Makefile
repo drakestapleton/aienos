@@ -14,9 +14,9 @@ CLI_MODS      := kcindex decode devtree envelope lfcopy literal
 DARWIN_MODS   := darwin stream
 BOARD_MODS    := macboard storage vcpu vmfiles vmrestore macpilot turns
 
-.PHONY: all compilers verify-aegis build test-el2 clean
+.PHONY: all compilers verify-aegis build test-el2 test-el2-macboard clean
 
-all: compilers verify-aegis build test-el2
+all: compilers verify-aegis build test-el2 test-el2-macboard
 
 compilers: build/ng_aien3 build/ng_macos
 
@@ -112,6 +112,31 @@ test-el2: build/el2link.bin build/supervisor.raw build/el1client.raw
 	run_case protect-X X on 45; \
 	run_case protect-O O on 46; \
 	run_case protect-U U on 46
+
+test-el2-macboard: build/el2link.bin build/respack.bin build/supervisor.raw build/el1client.raw
+	@mkdir -p build/logs
+	@set -e; \
+	printf 'EFI PART' > build/vblk.tmp; \
+	dd if=/dev/zero bs=1 count=4088 >> build/vblk.tmp 2>/dev/null; \
+	u64le() { v="$$1"; for i in 0 1 2 3 4 5 6 7; do b=$$(( (v >> (i * 8)) & 255 )); printf "\\$$(printf '%03o' "$$b")"; done; }; \
+	( u64le 92; u64le 4096; cat build/vblk.tmp ) | $(TIMEOUT) 15 ./build/respack.bin > build/m4-res.dat 2> build/m4-res.hdr; \
+	cat build/m4-res.hdr build/m4-res.dat > build/m4-disk.img; \
+	rm -f build/vblk.tmp build/m4-res.dat build/m4-res.hdr; \
+	run_m4() { \
+		tag="$$1"; mode="$$2"; exp="$$3"; \
+		(printf '%s' "$$mode"; cat build/supervisor.raw build/el1client.raw) | $(TIMEOUT) 10 ./build/el2link.bin > "build/$${tag}.bin"; \
+		set +e; \
+		$(TIMEOUT) -k 2 15 $(QEMU) -machine virt,virtualization=on,gic-version=3,secure=off -cpu max -accel tcg -smp 1 -m 1024M -nodefaults -no-reboot -display none -serial stdio -monitor none -nic none -semihosting-config enable=on,target=native -device "loader,file=build/$${tag}.bin,addr=0x40200000,cpu-num=0,force-raw=on" -device "loader,file=build/m4-disk.img,addr=0x7a000000,force-raw=on" </dev/null > "build/logs/$${tag}.log" 2>&1; \
+		rc=$$?; \
+		set -e; \
+		echo "exit=$$rc" >> "build/logs/$${tag}.log"; \
+		if [ "$$rc" -ne "$$exp" ]; then echo "[FAIL] $$tag got exit=$$rc expected $$exp"; cat "build/logs/$${tag}.log"; exit 1; fi; \
+		echo "[PASS] $$tag (mode=$$mode exit=$$rc)"; \
+	}; \
+	run_m4 el2macboard B 0; \
+	run_m4 el2macboard-ro-cfg A 45; \
+	run_m4 el2macboard-pvpanic P 48; \
+	run_m4 el2macboard-bad-blk D 46
 
 clean:
 	rm -rf build

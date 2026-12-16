@@ -26,9 +26,15 @@ const BOARD0 ulong 0x1c00
 const VIRT0 ulong 0x1e00
 const TROOT ulong 0x4000
 const TLEAF ulong 0x8000
+const CFGTBL ulong 0x10000
+const CFG0 ulong 0x14000
 text helloel "AienOS monitor entered EL2.\n"
 text nomode "AienOS requires EL2.\n"
 text faultel "AienOS EL2 exception.\n"
+text cfg_ser "AienOSLab01"
+text cfg_zone "D/A"
+text cfg_mod "VirtualMac2,1"
+text cfg_soc "Apple M2 (Virtual)"
 const SCREEN0 ulong 0x43000000
 const DEPOSIT0 ulong 0x2000
 const RESREAD0 ulong 0x2200
@@ -332,8 +338,44 @@ p = add add MEM0 0x34000000 mul j 16384
 w64 add 0xc000 mul j 8 or p 0x00400000000007ff
 end
 end
+fn wlabel p ulong s view uchar * to void
+for i ulong len s bound 31
+put img add p i get s i
+end
+end
+fn is_board_mode m ulong to bool
+ret or or eq m 66 eq m 65 or eq m 80 eq m 68
+end
+fn vmapple_cfg to void
+if not is_board_mode get linkst 1
+ret
+end
+w32 add CFG0 0 2
+w32 add CFG0 4 1
+w32 add CFG0 8 1
+w32 add CFG0 12 1
+w32 add CFG0 16 32
+w64 add CFG0 24 0x4149454e4f530001
+w64 add CFG0 32 0x100000000
+w32 add CFG0 44 1
+w32 add CFG0 48 1
+w32 add CFG0 56 0x41494e
+w64 add CFG0 0x40 0x010000000002
+w64 add CFG0 0x48 0x020000000002
+w64 add CFG0 0x50 0x030000000002
+w64 add CFG0 0x58 0x040000000002
+w32 add CFG0 0x400 1
+wlabel add CFG0 0x380 cfg_ser
+wlabel add CFG0 0x3a0 cfg_zone
+wlabel add CFG0 0x3c0 cfg_mod
+wlabel add CFG0 0x3e0 cfg_zone
+wlabel add CFG0 0x404 cfg_soc
+w64 TROOT or add BASE0 CFGTBL 3
+w64 add CFGTBL 2048 or add BASE0 CFG0 0x004000000000077f
+end
 fn tables to void
 upper
+vmapple_cfg
 w64 add TROOT mul shr IPA0 25 8 or add BASE0 TLEAF 3
 for j ulong 2048
 addr0 = mul j 16384
@@ -537,7 +579,7 @@ ins 0xf1000442
 cond 1 rtop
 ins 0xd69f03e0
 origin RESCOPY0
-if ne get linkst 1 71
+if and ne get linkst 1 71 not is_board_mode get linkst 1
 go0 BAD0
 else
 cmp0 2 24
@@ -553,7 +595,11 @@ cond 8 BAD0
 movk0 4 add IPA0 0xfc0000
 ins 0xeb04007f
 cond 3 BAD0
+if eq get linkst 1 71
 movk0 4 add IPA0 FULL0
+else
+movk0 4 add IPA0 0x2000000
+end
 ins 0xeb04007f
 cond 8 BAD0
 ins 0xcb030084
@@ -622,12 +668,137 @@ loadmem false 3 1 16
 movk0 0 24
 ins 0xd69f03e0
 end
+fn emit_board_probe m ulong to void
+if eq m 65
+note Negative Control A: attempt write into Stage-2 RO VMAppleCfg (0x400000)
+movk0 4 0x400000
+movk0 3 99
+ins 0xb9000083
+ret
+end
+if eq m 80
+note Negative Control B: guest triggers pvpanic at 0x20070000
+movk0 4 0x20070000
+movk0 3 1
+ins 0x39000083
+ret
+end
+if eq m 68
+note Negative Control C: guest submits vmapple-blk DMA targeting RO guest code 0x70000000
+movk0 4 0x71000000
+movk0 3 0x71000080
+loadmem false 3 4 0
+movk0 3 16
+loadmem false 3 4 8
+movk0 3 IPA0
+loadmem false 3 4 16
+movk0 3 0x0003000100000200
+loadmem false 3 4 24
+movk0 3 0x71000100
+loadmem false 3 4 32
+movk0 3 1
+loadmem false 3 4 40
+movk0 4 0x71000080
+movk0 3 0
+loadmem false 3 4 0
+loadmem false 3 4 8
+movk0 4 0x30000408
+movk0 3 0x71000000
+loadmem false 3 4 0
+ret
+end
+note Positive Control B: VMAppleCfg RO + PL011 + pl031/avp-rtc + avp-ctrr + vmapple-blk DMA + pause/resume + PSCI
+note Fail target is fixed at 0x2a70 (copied to IPA0 + 2048 + 0x270)
+movk0 4 0x400000
+ins 0xb9400085
+cmp0 5 2
+cond 1 0x2a70
+loadmem true 5 4 24
+movk0 6 0x4149454e4f530001
+ins 0xeb0600bf
+cond 1 0x2a70
+movk0 4 0x20010000
+movk0 3 77
+ins 0x39000083
+ins 0x39406085
+cmp0 5 0x90
+cond 1 0x2a70
+movk0 4 0x20050000
+ins 0xb9400085
+cmp0 5 0
+cond 0 0x2a70
+movk0 4 0x30240000
+loadmem true 5 4 0
+cmp0 5 0
+cond 0 0x2a70
+movk0 4 0x30260000
+movk0 3 1
+ins 0xb9000083
+ins 0xb9400085
+cmp0 5 1
+cond 1 0x2a70
+movk0 4 0x30000000
+ins 0xb9400085
+cmp0 5 1
+cond 1 0x2a70
+movk0 4 0x71000000
+movk0 3 0x71000080
+loadmem false 3 4 0
+movk0 3 16
+loadmem false 3 4 8
+movk0 3 0x71001000
+loadmem false 3 4 16
+movk0 3 0x0003000100000200
+loadmem false 3 4 24
+movk0 3 0x71000100
+loadmem false 3 4 32
+movk0 3 1
+loadmem false 3 4 40
+movk0 4 0x71000080
+movk0 3 0
+loadmem false 3 4 0
+loadmem false 3 4 8
+movk0 4 0x30000408
+movk0 3 0x71000000
+loadmem false 3 4 0
+movk0 4 0x71000100
+ins 0x39400085
+cmp0 5 0
+cond 1 0x2a70
+movk0 4 0x71001000
+loadmem true 5 4 0
+movk0 6 0x5452415020494645
+ins 0xeb0600bf
+cond 1 0x2a70
+movk0 0 352
+movk0 1 0
+movk0 2 0
+ins 0xd4000822
+cmp0 0 1
+cond 1 0x2a70
+movk0 0 0x84000000
+ins 0xd4000002
+movk0 6 0x10000
+ins 0xeb06001f
+cond 1 0x2a70
+movk0 0 0x8400000a
+movk0 1 0x84000008
+ins 0xd4000002
+cmp0 0 0
+cond 1 0x2a70
+movk0 0 0x84000008
+ins 0xd4000002
+origin 0x2a70
+end
 fn mutation to bool
 m = get linkst 1
 if or eq m 76 eq m 71
 ret true
 end
 origin 0x2800
+if is_board_mode m
+emit_board_probe m
+else
 if or eq m 87 eq m 67
 if eq m 87
 movk0 4 BASE0
@@ -663,10 +834,11 @@ end
 end
 end
 end
+end
 movk0 0 117
 ins 0xd4000842
 p = add BODY0 2048
-for i ulong 256
+for i ulong 640
 put img add p i get img add 0x2800 i
 end
 put linkst 7 2048

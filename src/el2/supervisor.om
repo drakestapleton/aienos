@@ -26,6 +26,11 @@ text vidtag "AienOS EL2 received an 800 by 600 guest frame.\n"
 text bootpass "Guest reached its event loop on the standalone supervisor.\n"
 text ttytag "Virtual PL011 transmitted and reported an empty FIFO.\n"
 text scopetag "AienOS issued a request across the Mac workspace port.\n"
+text panictag "Guest panic reported on pvpanic.\n"
+text pscioff "Virtual Mac board powered off via PSCI.\n"
+text pscirst "Virtual Mac board reset via PSCI.\n"
+text pausetag "Virtual Mac board paused and resumed cleanly under EL2.\n"
+text blktag "Virtual Mac board EL2 block DMA verified.\n"
 fn ztext s view uchar * to void
 if ne write 1 s 0 len s long len s
 exit 69
@@ -134,6 +139,14 @@ if ne ulong get box 8 add 80 get runstate 3
 ret false
 end
 put runstate 3 add get runstate 3 1
+ret true
+end
+if eq op 352
+note Pause/resume lifecycle transition under freestanding EL2: RUNNING(3)->PAUSED(4)->RUNNING(3)
+put runstate 15 4
+put runstate 15 3
+put runstate 16 add get runstate 16 1
+ztext pausetag
 ret true
 end
 ztext unknown
@@ -347,31 +360,237 @@ ret res_serve op p n
 end
 ret not ulong 0
 end
-fn plio esr ulong to bool
-if ne and shr esr 26 63 36
+fn vblk_slot to ulong
+if not res_init
+ret 99
+end
+nslots = get resmeta 1
+for i ulong nslots bound 12
+if eq get resmeta add 12 mul i 3 92
+ret i
+end
+end
+ret 99
+end
+fn vblk_cmd desc_ipa ulong to bool
+idx = vblk_slot
+if eq idx 99
 ret false
 end
-if or eq and esr 0x1000000 0 ne and shr esr 22 3 0
+slot = add 12 mul idx 3
+soff = get resmeta add slot 1
+slen = get resmeta add slot 2
+if not transfer desc_ipa 48 false
+ztext denied
+exit 46
+end
+hdr_ipa = addrget 8
+hdr_len = and addrget 16 0xffffffff
+dst_ipa = addrget 24
+blen = and addrget 32 0xffffffff
+flags = shr addrget 32 32
+st_ipa = addrget 40
+st_len = and addrget 48 0xffffffff
+if or or ne hdr_len 16 ne st_len 1 ne flags 0x30001
+ztext denied
+exit 46
+end
+if not transfer hdr_ipa 16 false
+ztext denied
+exit 46
+end
+sec = addrget 16
+pos = mul sec 512
+if or or eq blen 0 gt blen 4194304 or gt pos slen gt blen sub slen pos
+ztext denied
+exit 46
+end
+lim = ulong 0x72000000
+if eq get runstate 1 71
+lim = 0xa5000000
+end
+if or or lt dst_ipa 0x70fc0000 ge dst_ipa lim gt blen sub lim dst_ipa
+ztext denied
+exit 46
+end
+if or lt st_ipa 0x70fc0000 ge st_ipa lim
+ztext denied
+exit 46
+end
+res_verify add soff pos blen
+addrset 0 dst_ipa
+addrset 8 add soff pos
+addrset 16 blen
+if ne read 113 box 0 24 24
+ztext denied
+exit 46
+end
+put box 8 0
+if not transfer st_ipa 1 true
+ztext denied
+exit 46
+end
+put runstate 14 add get runstate 14 1
+if eq get runstate 14 1
+ztext blktag
+end
+ret true
+end
+fn vboard_mmio esr ulong to bool
+ec = and shr esr 26 63
+if eq ec 24
+note EC=0x18 trapped MSR/MRS: RAZ/WI and step PC += 4
+rt = and shr esr 5 31
+if and ne and esr 1 0 lt rt 31
+xset mul rt 8 0
+end
+xset 256 add xreg 256 4
+ret true
+end
+if ne ec 36
+ret false
+end
+if eq and esr 0x1000000 0
 ret false
 end
 ipa = or shl and xreg 288 0xfffffffff0 8 and xreg 280 4095
 reg = and shr esr 16 31
-if and eq ipa 0x20010000 ne and esr 64 0
+wr = ne and esr 64 0
+val = ulong 0
+if and wr lt reg 31
+val = xreg mul reg 8
+end
+retv = ulong 0
+handled = false
+if and ge ipa 0x20010000 lt ipa 0x20020000
+off = sub ipa 0x20010000
+if and eq off 0 wr
 if eq reg 31
 ret false
 end
-put runstate 9 and xreg mul reg 8 255
+put runstate 9 and val 255
+handled = true
 else
-if or ne ipa 0x20010018 ne and esr 64 0
+if and eq off 0x18 not wr
+retv = 0x90
+put runstate 10 1
+handled = true
+end
+end
+else
+if and ge ipa 0x20050000 lt ipa 0x20051000
+if not wr
+put runstate 12 add get runstate 12 1
+retv = add 1797400000 get runstate 12
+end
+handled = true
+else
+if and ge ipa 0x20070000 lt ipa 0x20070002
+if wr
+if ne and val 1 0
+ztext panictag
+exit 48
+end
+else
+retv = 3
+end
+handled = true
+else
+if and ge ipa 0x30240000 lt ipa 0x30241000
+off = sub ipa 0x30240000
+if not wr
+if eq off 0x40
+retv = 0
+else
+put runstate 12 add get runstate 12 1
+retv = mul add 1797400000 get runstate 12 1000000
+end
+end
+handled = true
+else
+if and ge ipa 0x30260000 lt ipa 0x30270000
+if wr
+put runstate 13 val
+else
+retv = get runstate 13
+end
+handled = true
+else
+if and ge ipa 0x30000000 lt ipa 0x30010000
+off = sub ipa 0x30000000
+if wr
+if eq off 0x408
+handled = vblk_cmd val
+else
+if or or eq off 4 eq off 0x400 eq off 0x434
+handled = true
+end
+end
+else
+if or or eq off 0 eq off 0x10 eq off 0x400
+retv = 1
+handled = true
+else
+if eq off 4
+retv = 2
+handled = true
+else
+if eq off 8
+retv = 0x420
+handled = true
+else
+if eq off 0x420
+idx = vblk_slot
+if ne idx 99
+retv = div get resmeta add 14 mul idx 3 512
+end
+handled = true
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+end
+if not handled
 ret false
 end
-if ne reg 31
-xset mul reg 8 0x90
-end
-put runstate 10 1
+if and not wr lt reg 31
+xset mul reg 8 retv
 end
 xset 256 add xreg 256 4
 ret true
+end
+fn psci_handle to int
+call0 = and xreg 0 0xffffffff
+if eq call0 0x84000000
+xset 0 0x10000
+ret 1
+end
+if eq call0 0x8400000a
+x1 = and xreg 8 0xffffffff
+if or or eq x1 0x84000000 eq x1 0x8400000a or eq x1 0x84000008 eq x1 0x84000009
+xset 0 0
+else
+xset 0 not ulong 0
+end
+ret 1
+end
+if eq call0 0x84000008
+put runstate 15 1
+ztext pscioff
+ret 0
+end
+if eq call0 0x84000009
+ztext pscirst
+ret 79
+end
+xset 0 not ulong 0
+ret 1
 end
 fn describe to void
 ztext failtag
@@ -418,6 +637,12 @@ ret 44
 end
 ret 0
 end
+if eq esr 0x5a000000
+pr = psci_handle
+if ne pr 1
+ret pr
+end
+else
 if eq esr 0x5a000041
 if eq get runstate 1 71
 r = full_action xreg 0 xreg 8 xreg 16
@@ -431,12 +656,17 @@ if not action xreg 0 xreg 8 xreg 16
 ztext denied
 ret 46
 end
+if eq xreg 0 352
+xset 0 1
+else
 xset 0 xreg 16
 end
+end
 else
-if not plio esr
+if not vboard_mmio esr
 describe
 ret 45
+end
 end
 end
 end

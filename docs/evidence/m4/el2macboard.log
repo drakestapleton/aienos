@@ -1,0 +1,6 @@
+AienOS monitor entered EL2.
+AienOS OM-3 running at EL2.
+Virtual Mac board EL2 block DMA verified.
+Virtual Mac board paused and resumed cleanly under EL2.
+Virtual Mac board powered off via PSCI.
+exit=0
