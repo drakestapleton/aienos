@@ -2,7 +2,7 @@
 
 AienOS is an operating environment and freestanding ARMv8-A EL2 hypervisor written in Pure Seeded Omega (`.om` with `om3` / `om2` headers). Instead of building on top of Unix, C, or Python scaffolding, AienOS compiles its own freestanding EL2 supervisor, Stage-2 memory isolation tables, Darwin Mach-O compatibility layer, and virtual Mac board tools directly through `OM3_AEGIS`, `omega-inspector`, and the seeded Omega NG compiler.
 
-> **Current status (research-grade, Milestone 4 of 5 landed):** The freestanding EL2 hypervisor boots the full AienOS kernel (`el2kernel01`, LLM + Whisper Q8 + Kokoro Q8 + Darwin Mach-O, `exit=0`), enforces Stage-2 isolation (`8/8` controls), AND natively serves converged virtual Mac board devices (`VMAppleCfg` RO, PL011, `pl031-rtc`, `avp-rtc`, `avp-ctrr`, `pvpanic`, `vmapple-blk` DMA, pause/resume, and PSCI HVC `#0`) with zero macOS host APIs (`4/4` convergence positive/negative controls). On macOS HVF, `macboard.raw` boots Apple `mBoot` into live XNU (`0x7602c480`, `XNU handoffs 1`) and executes past `ACTLR_EL1` into `0x76978000`. Milestone 5 (final audit pack & bare-metal readiness gate), full macOS userspace bring-up, and physical J413 bare-metal boot remain open.
+> **Current status (research-grade, Milestones 1-5 of 5 landed):** Consolidated Pure-Omega AienOS repository passing `19/19` `OM3_AEGIS` (`COLD_PROVED`) + `omega-inspector scan --strict` (`CLEAN`), `12/12` QEMU ARM64 EL2 tests (`8/8` Stage-2 isolation + `4/4` converged virtual Mac board with zero macOS host APIs), full `el2kernel01` boot with LLM + Whisper Q8 + Kokoro Q8 + Darwin Mach-O compatibility (`exit=0`, plus 1-bit tamper rejections `exit=46`), and live Apple XNU entry (`0x7602c480` -> `0x76978000`, `XNU handoffs 1`) on `macboard.raw` after resolving `mBoot` `iBoot Panic: 1205`. Full macOS userspace/GFX bring-up and physical Apple Silicon J413 bare-metal boot remain explicitly `BLOCKED_HARDWARE` / future work.
 
 ## What Is Verified Today
 
@@ -31,10 +31,11 @@ Private local VM disk images (`MacDisk.img`), Apple restore images (`*.im4p`), a
 Requires Apple Silicon macOS with pinned `~/.local/bin/omc`, `omega-inspector`, `qemu-system-aarch64`, and `spark` (`~/.local/bin/om3_aegis`) for OM-3 lowering:
 
 ```sh
-make compilers      # builds build/ng_aien3 and build/ng_macos from Pure-Omega source
-make verify-aegis   # runs OM3_AEGIS (COLD_PROVED) + omega-inspector scan --strict (CLEAN)
-make build          # compiles el2link, supervisor.raw, el1client.raw, macboard.raw, and CLI tools
-make test-el2       # runs all 8 QEMU ARM64 EL2 positive & negative isolation controls
+make compilers         # builds build/ng_aien3 and build/ng_macos from Pure-Omega source
+make verify-aegis      # runs OM3_AEGIS (COLD_PROVED) + omega-inspector scan --strict (CLEAN) on 19 units
+make build             # compiles el2link, respack, supervisor/el1client/guest units, macboard, and CLI verifiers
+make test-el2          # runs all 8 QEMU ARM64 EL2 positive & negative Stage-2 isolation controls
+make test-el2-macboard # runs all 4 QEMU ARM64 EL2 converged virtual Mac board positive & negative controls
 shasum -a 256 -c docs/evidence/SHA256SUMS.txt
 ```
 
