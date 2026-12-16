@@ -1,0 +1,52 @@
+EL2 capability 0000000000000000 
+GICv3 online
+Virtual Mac firmware mapped read/execute. Private lab.
+Pre-setup disks open read-only, matched virtual identity.
+AienOS private memory object online
+Guest auxiliary changes last for this run only.
+Virtual board descriptor mapped at 00400000.
+AienOS starting the virtual Mac board.
+Backing for private memory 0000000070000000 
+Backing for private memory 0000000070200000 
+Read request, unit, sector, length 0000000000000001 0000000000000000 0000000000000200 
+Read request, unit, sector, length 0000000000000001 0000000000000000 0000000000000200 
+Read request, unit, sector, length 0000000000000001 0000000000000008 0000000000000200 
+Read request, unit, sector, length 0000000000000001 0000000000000010 0000000000000200 
+Read request, unit, sector, length 0000000000000001 0000000000000018 0000000000000200 
+Guest instruction page, PC 0000000070048000 0000000070048000 
+Guest code and data share one 16 KiB frame at 0000000070048000 
+Guest instruction page, PC 0000000070074000 0000000070074000 
+Guest instruction page, PC 0000000070080000 0000000070081244 
+Guest instruction page, PC 0000000070000000 0000000070000000 
+Guest instruction page, PC 000000007006c000 000000007006c128 
+Guest instruction page, PC 0000000070078000 0000000070079244 
+Guest instruction page, PC 0000000070074000 0000000070076178 
+Guest instruction page, PC 00000000700b4000 00000000700b621c 
+Backing for private memory 00000000b4a00000 
+Backing for private memory 00000000b4600000 
+Backing for private memory 0000000070a00000 
+Read request, unit, sector, length 0000000000000000 0000000000000000 0000000000000200 
+Read request, unit, sector, length 0000000000000000 0000000000000001 0000000000000200 
+Read request, unit, sector, length 0000000000000000 0000000000000002 0000000000000200 
+Read request, unit, sector, length 0000000000000000 0000000000000002 0000000000000200 
+Read request, unit, sector, length 0000000000000000 0000000000000002 0000000000000200 
+Guest code and data share one 16 KiB frame at 00000000aca00000 
+Backing for private memory 0000000089400000 
+Large boot transfer, sector and length 00000000004acdb8 0000000001552a00 
+Apple kernel collection supplied to the guest.
+Next virtual instruction, argument candidate 0000000070078b84 0000000082e00000 
+Guest service call 000000008400000a 
+Guest service call 000000008400000a 
+Next virtual instruction, argument candidate 000000007602c480 0000000077f24000 
+VMA2 kernel header, load base, expected entry, page state 0000000073418000 000000007602c480 0000000000000001 
+Matched VMA2 entry page on instruction fetch.
+XNU boot_args raw 0000000000020003 0000000070a04000 00000000feb38000 0000000077f34000 fffffe000f32c000 000000000008c000 
+XNU boot ABI seen, PC, physical base, top, device tree bytes 000000007602c480 0000000070a04000 0000000077f34000 000000000008c000 
+Virtual processor reached the kernel entry with validated boot data.
+XNU sysreg trap ESR PC 00000000622807e0 0000000076030070 
+Virtual UART bytes 0000000000000000 
+Auxiliary and system reads 0000000000000083 00000000000007d8 
+RAM-only auxiliary writes 0000000000000002 
+Allocated RAM blocks and mixed guest pages 00000000000001b6 0000000000000002 
+XNU handoffs 0000000000000001 
+status 0

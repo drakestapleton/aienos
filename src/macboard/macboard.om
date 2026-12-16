@@ -154,6 +154,18 @@ text av_generic "VM0001"
 text av_reference "Apple M1 (Virtual)"
 text av_testid "1234"
 text av_slot "Board scratch register seen.\n"
+text av_rtrace "PSCI reset trace PC LR FP X1 "
+text av_rframe "Frame LR "
+text av_nosyscfg "AIEN_NO_SYSCFG"
+text av_xnugate "AIEN_XNU_HANDOFF_GATE"
+text av_sysreg "XNU sysreg trap ESR PC "
+text av_bahead "XNU boot_args raw "
+text av_codehex "Code@"
+text av_xregs "Regs "
+text av_sysregs "EL1 ELR ESR FAR SPSR SCTLR VBAR "
+text av_el0s "EL0 SP0 savedFP savedLR "
+text av_el0fr "EL0 Frame "
+text av_str "Str "
 text av_passthru "AIEN_SMALL_DESCRIPTOR"
 text av_page "AIEN_LOG_ENTRY_PAGES"
 fn be64 a edit uchar * p ulong v ulong to void
@@ -533,6 +545,13 @@ av_put v 32 AV_SIZE 8
 av_put v 44 1 4
 av_put v 48 1 4
 av_put v 56 0x41494e 4
+if eq textarg get ioFn 11 0 av_nosyscfg 0
+av_put v 0x40 0x010000000002 6
+av_put v 0x48 0x020000000002 6
+av_put v 0x50 0x030000000002 6
+av_put v 0x58 0x040000000002 6
+av_label v 0x3e0 av_zone
+end
 if ne textarg get ioFn 11 0 av_plain 0
 av_label v 0x380 av_testid
 av_label v 0x3c0 av_generic
@@ -813,8 +832,16 @@ ret false
 end
 info = new uchar 112 0
 os_copy ulong libptr info 0 112 ptr0 112
+sayline av_bahead
+h_hex le64 info 0
+h_hex le64 info 16
+h_hex le64 info 24
+h_hex le64 info 32
+h_hex le64 info 96
+h_hex le64 info 104
+sayline av_newline
 v = and le64 info 0 0xffffffff
-if or lt and v 65535 1 gt and v 65535 2
+if or lt and v 65535 1 gt and v 65535 3
 ret false
 end
 if or lt shr v 16 1 gt shr v 16 2
@@ -1236,6 +1263,10 @@ put av_pages idx fl
 if run
 if eq get av 33 0
 v0 = av_entry pa
+else
+if and gt get av 36 0 gt h_reg 0 31 0x76900000
+put av 35 add get av 35 1
+end
 end
 if lt get av 26 8
 sayline av_stage
@@ -1598,6 +1629,33 @@ end
 if and ge pa 0x20070000 lt pa 0x20070002
 ret av_panic sub pa 0x20070000 width wr val
 end
+if and ge pa 0x30240000 lt pa 0x30241000
+note avp-rtc (0x30240000): return host time / acknowledge config writes
+if not wr
+off = sub pa 0x30240000
+if eq off 0x40
+put av 7 0
+else
+put av 7 div clockms 1000
+end
+end
+ret true
+end
+if and ge pa 0x30260000 lt pa 0x30270000
+note avp-ctrr (0x30260000): record CTRR lock/region writes and return 0 on read
+ret true
+end
+if and ge pa 0x20050000 lt pa 0x20051000
+note pl031-rtc (0x20050000): return seconds since epoch on DR (0x00)
+if and not wr eq sub pa 0x20050000 0
+put av 7 div clockms 1000
+end
+ret true
+end
+if and ge pa 0x20060000 lt pa 0x20061000
+note pl061-buttons (0x20060000): no buttons pressed
+ret true
+end
 ret false
 end
 fn av_device pa ulong esr ulong to bool
@@ -1674,6 +1732,24 @@ ret not ulong 3
 end
 ret not ulong 0
 end
+fn av_sysreg_trap esr ulong to bool
+pc = h_reg 0 31
+if lt get av 36 16
+sayline av_sysreg
+h_hex esr
+h_hex pc
+sayline av_newline
+put av 36 add get av 36 1
+end
+rt = and shr esr 5 31
+is_read = ne and esr 1 0
+if and is_read lt rt 31
+if not h_call 9 get hvcpu 0 rt 0 0
+ret false
+end
+end
+ret av_step pc
+end
 fn av_service to bool
 call0 = and h_reg 0 0 0xffffffff
 if lt get av 27 24
@@ -1701,6 +1777,9 @@ if and and eq why 1 eq ec 32 or eq and esr 63 15 eq and esr 63 7
 if av_code pa true
 ret true
 end
+end
+if and eq why 1 eq ec 24
+ret av_sysreg_trap esr
 end
 if and eq why 1 eq ec 36
 if and eq and esr 63 15 ne and esr 64 0
@@ -1854,6 +1933,9 @@ end
 if ne r 0
 if not av_handle
 ret 77
+end
+if and and gt get av 33 0 gt get av 35 0 ne textarg get ioFn 11 0 av_xnugate 0
+ret 0
 end
 if ne get av 29 0
 av_observe

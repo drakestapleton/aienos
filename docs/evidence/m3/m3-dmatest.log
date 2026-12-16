@@ -1,0 +1,20 @@
+EL2 capability 0000000000000000 
+GICv3 online
+Virtual Mac firmware mapped read/execute. Private lab.
+Pre-setup disks open read-only, matched virtual identity.
+AienOS private memory object online
+Backing for private memory 0000000072e00000 
+Backing for private memory 0000000073000000 
+Backing for private memory 0000000073200000 
+Backing for private memory 0000000073400000 
+Backing for private memory 0000000073600000 
+Large boot transfer, sector and length 00000000004acdb8 0000000001552a00 
+Apple kernel collection supplied to the guest.
+Large boot transfer, sector and length 00000000004acdb8 0000000001552a00 
+Apple kernel collection supplied to the guest.
+Kernel transfer validated across RAM blocks.
+Virtual UART bytes 0000000000000000 
+Auxiliary and system reads 0000000000000000 0000000000000000 
+RAM-only auxiliary writes 0000000000000000 
+Allocated RAM blocks and mixed guest pages 000000000000000b 0000000000000000 
+XNU handoffs 0000000000000000 

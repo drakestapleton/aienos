@@ -1,0 +1,14 @@
+EL2 capability 0000000000000000 
+GICv3 online
+Virtual Mac firmware mapped read/execute. Private lab.
+Pre-setup disks open read-only, matched virtual identity.
+AienOS private memory object online
+Guest auxiliary changes last for this run only.
+Backing for private memory 0000000070000000 
+Backing for private memory 0000000070200000 
+Write request not committed 0000000000010001 0000000000000001 0000000000000200 
+Virtual UART bytes 0000000000000000 
+Auxiliary and system reads 0000000000000000 0000000000000000 
+RAM-only auxiliary writes 0000000000000001 
+Allocated RAM blocks and mixed guest pages 0000000000000002 0000000000000000 
+XNU handoffs 0000000000000000 
