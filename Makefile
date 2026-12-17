@@ -133,11 +133,11 @@ build/macboard.raw: build/lowered/macboard.om build/ng_macos entitlements/hyperv
 	chmod +x $@
 	codesign -s - -f --entitlements entitlements/hypervisor.plist $@ 2>/dev/null
 
-build/guest.raw: build/checked/guest.om build/ng_aien3
-	{ printf 'om2 release\n'; tail -n +2 $<; } > build/guest.ng
-	{ printf '@ng front-ir\n'; cat build/guest.ng; } | $(TIMEOUT) 60 ./build/ng_aien3 > build/guest.front
-	{ printf '@ng opt\n'; cat build/guest.front; } | $(TIMEOUT) 60 ./build/ng_aien3 > build/guest.opt
-	{ printf '@ng a64 aien3\n'; cat build/guest.opt; } | $(TIMEOUT) 60 ./build/ng_aien3 > $@
+build/guest.raw build/guidance.raw: build/%.raw: build/checked/%.om build/ng_aien3
+	{ printf 'om2 release\n'; tail -n +2 $<; } > build/$*.ng
+	{ printf '@ng front-ir\n'; cat build/$*.ng; } | $(TIMEOUT) 60 ./build/ng_aien3 > build/$*.front
+	{ printf '@ng opt\n'; cat build/$*.front; } | $(TIMEOUT) 60 ./build/ng_aien3 > build/$*.opt
+	{ printf '@ng a64 aien3\n'; cat build/$*.opt; } | $(TIMEOUT) 60 ./build/ng_aien3 > $@
 
 build: build/el2link.bin build/respack.bin build/supervisor.raw build/el1client.raw build/guest.raw build/macboard.raw $(addprefix build/,$(addsuffix .bin,$(CLI_MODS) $(DARWIN_MODS)))
 	@echo "[PASS] Built EL2 linker, AIENRES1 packer, freestanding supervisor/el1client/guest units, macboard, and CLI verifiers."
@@ -204,11 +204,21 @@ build/check_parts build/boot_resources: build/%: tools/%.om
 build/lowered/%.om: build/parts/%.om3 Makefile FORCE_AEGIS
 	$(call LOWER_SCAN,$*,$<)
 
-build/checked/host.om: src/host/host.om
-build/checked/guest.om: src/guest/guest.om
-build/checked/host.om build/checked/guest.om: build/checked/%.om: build/check_parts FORCE_AEGIS
+build/assembled/host.om: src/host/host.om
+build/assembled/guest.om: src/guest/guest.om
+build/assembled/host.om build/assembled/guest.om: build/assembled/%.om: src/control/engine.om Makefile
+	@mkdir -p build/assembled
+	@set -e; test "$$(head -1 src/$*/$*.om)" = om3; test "$$(head -1 src/control/engine.om)" = om2; \
+	printf 'om3\n' > $@.tmp; sed '1d; /^fn /,$$d' src/control/engine.om >> $@.tmp; \
+	tail -n +2 src/$*/$*.om >> $@.tmp; sed -n '/^fn /,$$p' src/control/engine.om >> $@.tmp; mv $@.tmp $@
+
+build/checked/host.om: build/assembled/host.om
+build/checked/guest.om: build/assembled/guest.om
+build/checked/guidance.om: build/assembled/guidance.om
+build/checked/trial.om: build/assembled/trial.om
+build/checked/host.om build/checked/guest.om build/checked/guidance.om build/checked/trial.om: build/checked/%.om: build/check_parts FORCE_AEGIS
 	@set -eu; mkdir -p build/parts build/checked; \
-	rm -f $@ $@.tmp; cp src/$*/$*.om $@.input; \
+	rm -f $@ $@.tmp; cp build/assembled/$*.om $@.input; \
 	for id in $$(seq -w 00 99); do \
 		name=$*$$id; rc=0; \
 		{ printf 'S%s' "$$id"; cat $@.input; } | build/check_parts > build/parts/$$name.om3 || rc=$$?; \
@@ -222,7 +232,7 @@ build/checked/host.om build/checked/guest.om: build/checked/%.om: build/check_pa
 		{ printf 'V%s' "$$id"; cat $@.input; printf '\000'; cat $$file; } | build/check_parts >> $@.tmp; \
 		echo "verified $$name"; \
 	done; \
-	test $$rc = 3; cmp $@.input src/$*/$*.om; \
+	test $$rc = 3; cmp $@.input build/assembled/$*.om; \
 	sed -e '1s/^om3$$/om2/' -e '/^@region /d' -e '/^@access /d' $@.input > $@.expected; \
 	cmp $@.expected $@.tmp; mv $@.tmp $@
 
@@ -237,11 +247,11 @@ build/ng_host: compiler/host_backend.patch $(OMEGA_MV)/seed/ng/ng.units FORCE_AE
 	$(TIMEOUT) 60 $(OMC) < build/ng_host.om > $@.tmp
 	chmod +x $@.tmp && codesign -s - -f $@.tmp && mv $@.tmp $@
 
-build/host.raw: build/checked/host.om build/ng_aien3 build/ng_host
-	{ printf 'target macos\nom2 release\n'; tail -n +2 $<; } > build/host.ng
-	{ printf '@ng front-ir\n'; cat build/host.ng; } | $(TIMEOUT) 60 build/ng_aien3 > build/host.front
-	{ printf '@ng opt\n'; cat build/host.front; } | $(TIMEOUT) 60 build/ng_aien3 > build/host.opt
-	{ printf '@ng a64 macho\n'; cat build/host.opt; } | $(TIMEOUT) 60 build/ng_host > $@.tmp
+build/host.raw build/trial.raw: build/%.raw: build/checked/%.om build/ng_aien3 build/ng_host
+	{ printf 'target macos\nom2 release\n'; tail -n +2 $<; } > build/$*.ng
+	{ printf '@ng front-ir\n'; cat build/$*.ng; } | $(TIMEOUT) 60 build/ng_aien3 > build/$*.front
+	{ printf '@ng opt\n'; cat build/$*.front; } | $(TIMEOUT) 60 build/ng_aien3 > build/$*.opt
+	{ printf '@ng a64 macho\n'; cat build/$*.opt; } | $(TIMEOUT) 60 build/ng_host > $@.tmp
 	chmod +x $@.tmp && codesign -s - -f $@.tmp && codesign -v $@.tmp && mv $@.tmp $@
 
 .PHONY: test-parts test-host test-guest test-interaction-baseline
@@ -264,7 +274,7 @@ test-parts: build/checked/host.om build/checked/guest.om
 
 test-host: build/host.raw
 	@set -e; mkdir -p build/qa; cd build/qa; \
-	for flag in AIEN_MAC_PORT_CHECK AIEN_ACTION_CHECK AIEN_FLOW_CHECK AIEN_ICON_CHECK; do \
+	for flag in AIEN_MAC_PORT_CHECK AIEN_ACTION_CHECK AIEN_FLOW_CHECK AIEN_ICON_CHECK AIEN_MARK_CHECK AIEN_GUIDANCE_SCRIPT; do \
 		env "$$flag=1" /usr/bin/time -l $(TIMEOUT) 20 ../host.raw > $$flag.log 2>&1 || { cat $$flag.log; exit 1; }; \
 		head -n 6 $$flag.log; \
 	done
@@ -355,3 +365,30 @@ test-control-lowering: build/lowered/control.om
 	chmod +x mutant; codesign -s - -f mutant; rc=0; $(TIMEOUT) 10 ./mutant || rc=$$?; test $$rc = 11
 
 test-control: test-control-lowering
+
+build/assembled/guidance.om: build/assembled/guest.om tests/guidance/messages.om tests/guidance/guest.om
+	@set -e; test "$$(grep -c '^diag_log sc_big$$' $<)" = 1; \
+	printf 'guide_trial\n' >build/assembled/fixture.call; \
+	sed -e '1r tests/guidance/messages.om' -e '/^diag_log sc_big$$/r build/assembled/fixture.call' $< >$@.tmp; \
+	cat tests/guidance/guest.om >>$@.tmp; mv $@.tmp $@
+
+.PHONY: test-guidance
+test-guidance: build/guidance.raw test-host test-guest
+	@set -eu; umask 077; \
+	{ printf G; cat build/supervisor.raw build/guidance.raw build/private/Canvas.PAK; } | $(TIMEOUT) 10 build/el2link.bin > build/private/guidance.bin; \
+	$(subst full.bin,guidance.bin,$(FULL_VM)) -device loader,file=build/private/res.img,addr=0x7a000000,force-raw=on </dev/null >build/logs/guidance.log 2>&1; \
+	grep 'Four droid targets' build/logs/guidance.log; grep 'Guest reached its event loop' build/logs/guidance.log
+
+build/assembled/trial.om: build/assembled/host.om tests/guidance/trial.om
+	@set -e; test "$$(grep -c '^fn main to int$$' $<)" = 1; \
+	sed 's/^fn main to int$$/fn host_normal_entry to int/' $< > $@.tmp; \
+	cat tests/guidance/trial.om >> $@.tmp; mv $@.tmp $@
+
+.PHONY: guidance-trial
+guidance-trial: build/trial.raw tests/guidance/Info.plist
+	@set -eu; bundle="build/AienOS Guidance Trial.app"; \
+	mkdir -p "$$bundle/Contents/MacOS"; plutil -lint tests/guidance/Info.plist; \
+	cp tests/guidance/Info.plist "$$bundle/Contents/Info.plist"; \
+	cp $< "$$bundle/Contents/MacOS/Guidance"; \
+	codesign --force --sign - "$$bundle"; codesign --verify --strict "$$bundle"; \
+	AIEN_GUIDANCE_SCRIPT=1 $(TIMEOUT) 15 "$$bundle/Contents/MacOS/Guidance"

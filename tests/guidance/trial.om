@@ -1,0 +1,21 @@
+note Trial entry is independent of environment for Finder launches. No normal host startup.
+fn main to int
+if not app_init
+ret 90
+end
+if envset mx_local
+ret mx_trial true
+end
+rc = mx_trial false
+alert = send0 cls am_panel sl_new
+if eq rc 0
+set1 alert am_phead ns mx_done
+set1 alert am_pbody ns mx_done_body
+else
+set1 alert am_phead ns mx_again
+set1 alert am_pbody ns mx_retry
+end
+cmd0 alert am_pshow
+drop_obj alert
+ret rc
+end

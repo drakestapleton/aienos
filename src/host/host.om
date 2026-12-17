@@ -1579,7 +1579,36 @@ global qn_answer uchar 4096
 note The marker is a nonactivating mouse-transparent panel. Recognition and UI have separate bounded stores.
 global mx_work ulong 776
 global mx_seen ulong 776
-global mx_panel ulong 16
+global mx_panel ulong 64
+text mx_tag1 "D1"
+text mx_tag2 "D2"
+text mx_tag3 "D3"
+text mx_tag4 "D4"
+text mx_qa "AIEN_MARK_CHECK"
+text mx_local "AIEN_GUIDANCE_SCRIPT"
+text mx_done "Four-marker trial passed"
+text mx_done_body "The selection and both text fields matched. All four markers stayed visible and ignored mouse clicks."
+text mx_again "Trial incomplete"
+text mx_retry "Reopen the trial. Type AB, select both letters, then click the second field and type CD within two minutes."
+text mx_target_a "One"
+text mx_target_b "Two"
+text mx_target_c "Three"
+text mx_target_d "Four"
+text mx_ev "nextEventMatchingMask:untilDate:inMode:dequeue:"
+text mx_dispatch "sendEvent:"
+text mx_mode "kCFRunLoopDefaultMode"
+text mx_range "selectedRange"
+text mx_select "setSelectedRange:"
+text mx_input "insertText:"
+text mx_first "1   Type AB below, then select both letters."
+text mx_second "2   Click this field and type CD."
+text mx_ab "AB"
+text mx_cd "CD"
+text mx_live_ok "Owner trial passed. First selection and both fields verified.\n"
+text mx_script_ok "AppKit fixture passed. Selection and two window responders verified.\n"
+text mx_timeout "Trial incomplete. No text retained.\n"
+text mx_qa_turn "Droid three point to strawberry"
+text mx_qa_result "Four independent non-key click-through markers. Scoped retirement and privacy passed.\n"
 text mx_bounds "boundingBox"
 text mx_window "frame"
 text mx_screens "screens"
@@ -9176,6 +9205,11 @@ ret MS_NONE
 end
 i = mn_lead
 put mstate 21 i
+if and ne mx_actor i 0 not mn_has ms_neg
+if eq get mstate 10 0
+ret MS_POINTER
+end
+end
 if tn_parse i
 ret MS_TREND
 end
@@ -10504,6 +10538,9 @@ else
 if and ne get ui 117 0 not ns_same get ui 117 next
 replace_slot 118 get ui 117
 end
+end
+if or eq next 0 not ns_same get ui 117 next
+mx_hide
 end
 replace_slot 117 next
 mx_publish and eq get ofm 24 0 and ne next 0 eq get ovis 4 0
@@ -12652,6 +12689,12 @@ fn main to int
 if not app_init
 ret 90
 end
+if envset mx_local
+ret mx_trial true
+end
+if envset mx_qa
+ret mx_fixture
+end
 if envset vm_drytest
 ret vm_porttest
 end
@@ -14256,11 +14299,22 @@ put mx_work add add o 2 j le64 r add 64 mul j 8
 end
 put mx_work 0 add k 1
 end
-fn mx_hide to void
-if ne get mx_panel 0 0
-set1 get mx_panel 0 sl_hide 0
+fn mx_actor i ulong to ulong
+if not and mn_is i nx_name mn_is add i 2 mx_lead
+ret 0
 end
-put mx_panel 1 0
+ret nx_number add i 1
+end
+fn mx_retire p ulong to void
+if ne get mx_panel p 0
+set1 get mx_panel p sl_hide 0
+end
+put mx_panel add p 1 0
+end
+fn mx_hide to void
+for j ulong 4
+mx_retire mul j 16
+end
 end
 fn mx_forget to void
 mx_hide
@@ -14269,11 +14323,18 @@ put mx_seen j 0
 end
 end
 fn mx_publish ok bool to void
+if not ok
 mx_forget
-if ok
+ret
+end
+for j ulong 776
+if ne get mx_seen j get mx_work j
+mx_hide
+break
+end
+end
 for j ulong 776
 put mx_seen j get mx_work j
-end
 end
 end
 fn mx_find wordsid ulong to ulong
@@ -14309,6 +14370,9 @@ if or eq n 0 gt n 100
 ret 0
 end
 i = mw_label get mstate 21
+if ne mx_actor get mstate 21 0
+i = add get mstate 21 2
+end
 while lt i n bound 100
 if not mn_is i mx_prefix
 break
@@ -14357,8 +14421,20 @@ end
 ax_drop listid
 ret ok
 end
-fn mx_new to bool
-if ne get mx_panel 0 0
+fn mx_tag who ulong to ulong
+if eq who 2
+ret ns mx_tag2
+end
+if eq who 3
+ret ns mx_tag3
+end
+if eq who 4
+ret ns mx_tag4
+end
+ret ns mx_tag1
+end
+fn mx_new p ulong who ulong to bool
+if ne get mx_panel p 0
 ret true
 end
 w = window 0 0 50 50 128 true
@@ -14376,17 +14452,33 @@ set1 ring sl_wants 1
 lay = send0 ring sl_layer
 setreal lay sl_corner 22.0f64
 setreal lay sl_stroke 3.0f64
-dot = box v 21 21 8 8
-panel_bg dot 4 0 4
-put mx_panel 0 w
-put mx_panel 2 lay
-put mx_panel 3 dot
+badge = box v 12 1 26 16
+panel_bg badge ph_color sub who 1 0 7
+caption = heading v mx_tag who 17 1 22 16
+font_color caption 11 1 0
+put mx_panel p w
+put mx_panel add p 2 lay
+put mx_panel add p 3 badge
 ret true
 end
 fn mx_place idx ulong to bool
+ret mx_place_actor idx 1
+end
+fn mx_place_actor idx ulong who ulong to bool
+if or lt who 1 gt who 4
+ret false
+end
+p = mul sub who 1 16
+mx_retire p
 r = new uchar 128 0
 rect = new uchar 32 0
 if or or eq idx 0 gt idx 763 or ne acquire 17 0 ne get ofm 7 0
+ret false
+end
+if or ne rem sub idx 1 6 0 ge div sub idx 1 6 get mx_seen 0
+ret false
+end
+if or ne get cfg 3 1 ne get ofm 24 0
 ret false
 end
 if not mx_box get ofm 2 get ofm 3 rect
@@ -14412,56 +14504,84 @@ y = add bitcast f64 get mx_seen add idx 3 mul 0.5f64 bitcast f64 get mx_seen add
 if not and and gt x 0.0f64 lt x 1.0f64 and gt y 0.0f64 lt y 1.0f64
 ret false
 end
-if not mx_new
+if not mx_new p who
 ret false
 end
 if or ne acquire 30 0 ne get cfg 14 0
 ret false
 end
-set1 get mx_panel 2 sl_bordercolor get shade 4
-panel_bg get mx_panel 3 4 0 4
-be64 r 0 get mx_panel 0
+ink = ph_color sub who 1
+set1 get mx_panel add p 2 sl_bordercolor get shade ink
+panel_bg get mx_panel add p 3 ink 0 7
+be64 r 0 get mx_panel p
 be64 r 8 sel sl_origin
 be64 r 64 bitcast ulong sub add a mul x width 25.0f64
 be64 r 72 bitcast ulong sub sub sub sh b mul sub 1.0f64 y height 25.0f64
 ok = libcall get rt 2 r 0 128
-put mx_panel 1 add clockms 2100
-put mx_panel 4 clockms
+put mx_panel add p 1 add clockms 2100
+put mx_panel add p 4 clockms
+put mx_panel add p 9 get ofm 2
+put mx_panel add p 10 get ofm 3
+put mx_panel add p 11 add acquire 20 1
+put mx_panel add p 12 idx
 for j ulong 4
-put mx_panel add j 5 le64 rect mul j 8
+put mx_panel add add p j 5 le64 rect mul j 8
 end
 if or eq get cfg 0 0 eq get cfg 0 1
-rc = send2 get mx_panel 0 mx_order 1 get ofm 3
+rc = send2 get mx_panel p mx_order 1 get ofm 3
 end
 ret true
 end
 fn mx_tick to void
+for j ulong 4
+mx_tick_one mul j 16
+end
+end
+fn mx_tick_one p ulong to void
 rect = new uchar 32 0
-if eq get mx_panel 1 0
+if eq get mx_panel add p 1 0
 ret
 end
 now = clockms
-if or or ge now get mx_panel 1 ne get cfg 14 0 or ne get cfg 3 1 ne acquire 30 0
+if or or ge now get mx_panel add p 1 ne get cfg 14 0 or ne get cfg 3 1 ne acquire 30 0
+mx_retire p
+ret
+end
+if or ne get mx_panel add p 9 get ofm 2 ne get mx_panel add p 10 get ofm 3
 mx_hide
 ret
 end
-if lt sub now get mx_panel 4 98
+live = new ulong 5 0
+put live 0 get ofm 3
+put live 1 get ofm 2
+put live 2 add acquire 20 1
+put live 3 1
+put live 4 get ofm 7
+if not ix_visible add div p 16 1 get mx_panel add p 10 get mx_panel add p 9 get mx_panel add p 11 live
+mx_hide
 ret
 end
-put mx_panel 4 now
+if lt sub now get mx_panel add p 4 98
+ret
+end
+put mx_panel add p 4 now
 if not mx_box get ofm 2 get ofm 3 rect
 mx_hide
 ret
 end
 for j ulong 4
-if ne get mx_panel add j 5 le64 rect mul j 8
+if ne get mx_panel add add p j 5 le64 rect mul j 8
 mx_hide
 ret
 end
 end
 end
 fn obs_point obj ulong to void
-mx_hide
+who = mx_actor get mstate 21
+if eq who 0
+who = 1
+end
+mx_retire mul sub who 1 16
 idtext = mx_needle
 if eq idtext 0
 am_out ns mx_prompt ns mx_help true
@@ -14476,7 +14596,7 @@ if eq pos 776
 am_out ns mx_prompt ns mx_several true
 ret
 end
-if mx_place pos
+if mx_place_actor pos who
 if ne mw_label get mstate 21 0
 am_out ns mw_physical mw_move true
 else
@@ -22036,4 +22156,216 @@ put vm_state 21 clockms
 end
 end
 end
+end
+
+note A local-only window and synthetic label geometry. This path never opens a capture stream.
+fn mx_fixture to int
+put cfg 0 1
+am_begin
+cmd0 get rt 14 sl_finish
+if not ax_init
+ret 80
+end
+cmd0 get ui 0 sl_order
+cmd0 get ui 0 sl_display
+scq_spin
+put cfg 3 1
+put ofm 2 and mcall get ioFn 7 0 0 0 0 4294967295
+put ofm 3 send0 get ui 0 scq_id
+put ofm 4 1
+put mx_seen 0 4
+replace_slot 117 ns scq_word
+put mx_seen 2 send0 get ui 117 sl_length
+for j ulong 4
+k = add mul j 6 1
+put mx_seen add k 2 bitcast ulong add 0.1f64 mul f64 j 0.2f64
+put mx_seen add k 3 bitcast ulong 0.5f64
+put mx_seen add k 4 bitcast ulong 0.1f64
+put mx_seen add k 5 bitcast ulong 0.1f64
+if not mx_place_actor k add j 1
+ret 81
+end
+w = get mx_panel mul j 16
+if or eq and send0 w mx_ignores 1 0 ne and send0 w mx_keys 1 0
+ret 82
+end
+if eq and send0 w sl_visible 1 0
+ret 83
+end
+end
+mx_retire 32
+if or ne get mx_panel 33 0 eq get mx_panel 49 0
+ret 84
+end
+submit_turn ns mx_qa_turn false
+if or ne get am_session 11 MS_POINTER ne get mx_panel 44 1
+ret 85
+end
+if or eq get mx_panel 33 0 eq get mx_panel 17 0
+ret 86
+end
+put cfg 14 1
+mx_tick
+for j ulong 4
+if ne get mx_panel add mul j 16 1 0
+ret 87
+end
+end
+sayline mx_qa_result
+ret 0
+end
+
+note Two disposable windows. No application delegate, source capture or global event monitors.
+fn mx_trial_field w ulong titleid ulong to ulong
+set1 w sl_delegate 0
+v = send0 w sl_view
+panel_bg v 0 0 0
+label = heading v titleid 20 145 415 30
+font_color label 16 1 2
+fieldid = heading v ns blank 20 14 400 42
+set1 fieldid sl_editable 1
+set1 fieldid sl_selectable 1
+font_color fieldid 24 1 2
+panel_bg fieldid 1 4 6
+cmd0 w sl_order
+cmd0 w sl_display
+ret fieldid
+end
+fn mx_dispatch_one to void
+r = new uchar 128 0
+be64 r 0 get rt 14
+be64 r 8 sel mx_ev
+be64 r 16 not ulong 0
+be64 r 24 real1 cls am_date obs_short 0.02f64 0
+be64 r 32 ns mx_mode
+be64 r 40 1
+ev = bitcast ulong libcall get rt 2 r 0 128
+if ne ev 0
+set1 get rt 14 mx_dispatch ev
+end
+end
+fn mx_selection editor ulong to bool
+r = new uchar 128 0
+if not mx_read editor sel mx_range r
+ret false
+end
+ret and eq le64 r 0 0 eq le64 r 8 2
+end
+fn mx_trial scripted bool to int
+put cfg 0 1
+set1 get rt 14 sl_policy 1
+cmd0 get rt 14 sl_finish
+select_theme 0
+if not ax_init
+ret 91
+end
+w1 = window 60 300 440 200 1 false
+w2 = window 520 300 440 200 1 false
+if or eq w1 0 eq w2 0
+ret 92
+end
+f1 = mx_trial_field w1 ns mx_first
+f2 = mx_trial_field w2 ns mx_second
+parent = send0 w1 sl_view
+for j ulong 4
+name = ns mx_target_a
+if eq j 1
+name = ns mx_target_b
+end
+if eq j 2
+name = ns mx_target_c
+end
+if eq j 3
+name = ns mx_target_d
+end
+label = heading parent name add 29 mul j 103 91 56 20
+font_color label 11 1 2
+set1 label sl_align 1
+end
+if not scripted
+set1 w1 sl_front 0
+end
+set1 w1 sl_first f1
+scq_spin
+put cfg 3 1
+put ofm 2 and mcall get ioFn 7 0 0 0 0 4294967295
+put ofm 3 send0 w1 scq_id
+put ofm 4 1
+put mx_seen 0 4
+for j ulong 4
+k = add mul j 6 1
+put mx_seen add k 2 bitcast ulong add 0.08f64 mul f64 j 0.235f64
+put mx_seen add k 3 bitcast ulong 0.41f64
+put mx_seen add k 4 bitcast ulong 0.1f64
+put mx_seen add k 5 bitcast ulong 0.1f64
+if not mx_place_actor k add j 1
+ret 93
+end
+end
+if scripted
+mx_dispatch_one
+editor = send0 f1 sl_editor
+if eq editor 0
+ret 94
+end
+set1 editor mx_input ns mx_ab
+ok = send2 editor mx_select 0 2
+end
+returncode = mx_run_trial f1 f2 w2 scripted
+mx_hide
+ret returncode
+end
+fn mx_run_trial f1 ulong f2 ulong w2 ulong scripted bool to int
+start = clockms
+selected = false
+while lt sub clockms start 120000 bound 200000
+pl = pool_push
+if not scripted
+mx_dispatch_one
+end
+mx_tick
+for i ulong 4
+p = mul i 16
+w = get mx_panel p
+if or eq get mx_panel add p 1 0 ne and send0 w mx_keys 1 0
+ret 95
+end
+if or eq and send0 w mx_ignores 1 0 eq and send0 w sl_visible 1 0
+ret 96
+end
+put mx_panel add p 1 add clockms 2100
+end
+a = send0 f1 sl_editor
+if and ne a 0 not selected
+if and ns_same send0 a obs_txt ns mx_ab mx_selection a
+selected = true
+if scripted
+set1 w2 sl_first f2
+b = send0 f2 sl_editor
+if eq b 0
+ret 97
+end
+set1 b mx_input ns mx_cd
+end
+end
+end
+editor = send0 f2 sl_editor
+if and selected ne editor 0
+if and ns_same send0 editor obs_txt ns mx_cd ns_same send0 f1 sl_body ns mx_ab
+if scripted
+sayline mx_script_ok
+else
+sayline mx_live_ok
+end
+pool_exit pl
+ret 0
+end
+end
+pool_exit pl
+if scripted
+ret 98
+end
+end
+sayline mx_timeout
+ret 99
 end

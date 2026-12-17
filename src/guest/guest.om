@@ -1502,6 +1502,8 @@ global ai_focus ulong 40
 global ai_patch uchar 768
 global ai_words ulong 25
 global ai_hint ulong 6
+global guide_state ulong 25
+text guide_tip "Pointing here"
 global ai_marks ulong 120
 text ai_point "point"
 text ai_object "object"
@@ -13431,7 +13433,9 @@ put mline i get vp_done i
 put vp_done i 0
 end
 if ne get ed_state 0 0
+if not ai_commit n expired
 ev_phrase n
+end
 else
 if not ai_commit n expired
 put cp_state 3 1
@@ -18291,11 +18295,21 @@ put sc_nav 26 add get desk 12 3200
 put desk 1 1
 end
 fn se_point actor ulong id ulong to void
+if or gt actor 4 not sc_here id
+ret
+end
 k = sc_base id
 x = add get sc_obj add k 1 26
 y = add get sc_obj add k 2 26
 se_pick actor id
 pi_set actor x y
+if ne actor 0
+slot = mul actor 5
+put guide_state slot id
+put guide_state add slot 1 get sc_obj add k 7
+put guide_state add slot 2 add get sc_nav 0 1
+put guide_state add slot 3 get ai_focus add mul actor 8 3
+end
 end
 fn se_adjust id ulong i ulong endat ulong to bool
 j = sx_find add i 1 endat pi_object
@@ -22173,6 +22187,7 @@ fn pi_set who ulong x ulong y ulong to void
 if or or gt who 4 ge x 800 ge y 600
 ret
 end
+put guide_state mul who 5 0
 p = mul who 16
 pi_seed p
 put pi_state add p 5 get pi_state add p 1
@@ -22563,10 +22578,46 @@ put pi_state 8 0
 end
 ret false
 end
+fn guide_live who ulong to bool
+slot = mul who 5
+id = get guide_state slot
+if or eq id 0 not sc_here id
+ret false
+end
+if ne get guide_state add slot 3 get ai_focus add mul who 8 3
+ret false
+end
+live = new ulong 5 0
+put live 0 get ai_focus mul who 8
+put live 1 get sc_obj add sc_base id 7
+put live 2 add get sc_nav 0 1
+put live 3 1
+put live 4 get mstate 10
+ret ix_visible who id get guide_state add slot 1 get guide_state add slot 2 live
+end
+fn guide_outline id ulong ink ulong to void
+k = sc_base id
+x = get sc_obj add k 1
+y = get sc_obj add k 2
+w = get sc_obj add k 3
+h = get sc_obj add k 4
+if or or lt w 4 lt h 4 or gt w 800 gt h 600
+ret
+end
+gbox x y w 2 0 ink
+gbox x y 2 h 0 ink
+gbox x add y sub h 2 w 2 0 ink
+gbox add x sub w 2 y 2 h 0 ink
+end
 fn pi_visible who ulong to bool
 p = mul who 16
 if not pi_in p
 ret false
+end
+if and ne who 0 ne get guide_state mul who 5 0
+if not guide_live who
+ret false
+end
 end
 if and eq who 0 ne get pi_state 9 0
 ret true
@@ -22581,13 +22632,19 @@ p = mul who 16
 x = get pi_state add p 1
 y = get pi_state add p 2
 t = sub get desk 12 get pi_state add p 4
-if and ne who 0 lt t 150
+guided = ne get guide_state mul who 5 0
+if and not guided and ne who 0 lt t 150
 x = ginterp 150 t get pi_state add p 5 x
 y = ginterp 150 t get pi_state add p 6 y
 end
 ink = ulong 4
 if ne who 0
 ink = sc_color who
+end
+if guided
+guide_outline get guide_state mul who 5 ink
+gbox sub x 9 sub y 9 18 18 9 ink
+gbox sub x 6 sub y 6 12 12 6 1
 end
 ud_arrow x y ink
 lx = add x 14
@@ -22603,6 +22660,10 @@ gbox sub lx 1 sub ly 1 38 23 8 0
 gbox lx ly 36 21 7 ink
 v = character mul add lx 8 4 add ly 15 0 0 68
 v = gnum add lx 19 add ly 15 0 0 who 1
+if and guided lt lx 630
+gbox add lx 38 ly 110 21 7 1
+gtext add lx 44 add ly 15 0 ink guide_tip
+end
 else
 if ne get pi_state 8 0
 gbox lx ly 63 22 7 ink
@@ -24346,6 +24407,10 @@ end
 ret true
 end
 fn ai_retire who ulong to void
+if ne get guide_state mul who 5 0
+put pi_state add mul who 16 3 0
+put guide_state mul who 5 0
+end
 p = mul who 8
 put ai_focus p 0
 put ai_focus add p 1 0
@@ -25511,6 +25576,27 @@ else
 center 686 537 3 7 eu_on
 end
 end
+note Compact target readout keeps the editor and its caret available.
+for j ulong 4
+who = add j 1
+id = get guide_state mul who 5
+pending = and ai_pending eq div get ai_hint 0 128 who
+if pending
+id = rem get ai_hint 0 128
+end
+if or pending and ne id 0 pi_visible who
+x = add 46 mul j 151
+ink = sc_color who
+gbox x 558 139 26 9 1
+q = character mul add x 6 4 576 0 ink 68
+q = gnum add x 16 576 0 ink who 1
+q = character mul add x 36 4 576 0 ink 35
+q = gnum add x 47 576 0 ink id 2
+if pending
+q = character mul add x 72 4 576 0 ink 63
+end
+end
+end
 end
 fn ai_token raw view uchar * i ulong word view uchar * to bool
 if ge i get ai_words 0
@@ -25635,7 +25721,7 @@ end
 fn ai_speculate n ulong to void
 put ai_hint 0 0
 put desk 1 1
-if or or ne get ed_state 0 0 ne get mstate 10 0 ne get vu_meta 7 get vc_status 4
+if or ne get mstate 10 0 ne get vu_meta 7 get vc_status 4
 ret
 end
 raw = new uchar 768 0
@@ -25652,7 +25738,7 @@ ret
 end
 put ai_hint 0 key
 put ai_hint 5 0
-put ai_hint 1 get sc_nav 2
+put ai_hint 1 get sc_obj add sc_base rem key 128 7
 put ai_hint 2 get vc_status 4
 put ai_hint 3 add get desk 12 2200
 put ai_hint 4 get ai_focus add mul who 8 3
@@ -25665,7 +25751,7 @@ key = get ai_hint 0
 if or or eq key 0 eq get vc_status 0 0 ne get mstate 10 0
 ret false
 end
-if or or ne get ai_hint 1 get sc_nav 2 ne get ai_hint 2 get vc_status 4 ge get desk 12 get ai_hint 3
+if or or ne get ai_hint 1 get sc_obj add sc_base rem key 128 7 ne get ai_hint 2 get vc_status 4 ge get desk 12 get ai_hint 3
 ret false
 end
 who = div key 128
@@ -25684,6 +25770,7 @@ k = sc_base rem key 128
 x = add get sc_obj add k 1 12
 y = add get sc_obj add k 2 12
 ink = sc_color who
+guide_outline rem key 128 ink
 gbox x y 45 23 9 ink
 gbox add x 2 add y 2 41 19 7 1
 q = character mul add x 7 4 add y 16 0 ink 68
@@ -25691,7 +25778,7 @@ q = gnum add x 17 add y 16 0 ink who 1
 q = character mul add x 29 4 add y 16 0 ink 63
 end
 fn ai_commit n ulong expired bool to bool
-if or or ne get mstate 10 0 eq get vc_status 0 0 ne get ed_state 0 0
+if or ne get mstate 10 0 eq get vc_status 0 0
 ret false
 end
 raw = new uchar 768 0

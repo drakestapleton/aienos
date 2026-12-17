@@ -262,6 +262,7 @@ if ne get rows base 0
 if or ne get rows add base 3 1 ne get rows add base 4 0
 ret false
 end
+
 if eq get rows add base 2 0
 ret false
 end
@@ -272,4 +273,17 @@ ret true
 end
 end
 ret false
+end
+note Render only the bound object at the original revision and permission epoch.
+fn ix_visible who ulong obj ulong version ulong epoch ulong live view ulong 5 to bool
+if or lt who 1 gt who 4
+ret false
+end
+if or eq obj 0 eq epoch 0
+ret false
+end
+if or ne obj get live 0 ne version get live 1
+ret false
+end
+ret and eq epoch get live 2 and eq get live 3 1 eq get live 4 0
 end
