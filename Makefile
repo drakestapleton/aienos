@@ -292,3 +292,66 @@ test-guest: build/guest.raw build/boot_resources build/supervisor.raw build/el2l
 	done
 
 test-interaction-baseline: test-parts test-host test-guest test-lower-atomic test-el2 test-el2-macboard
+
+build/control/%.om: src/control/engine.om tests/control/%.om
+	@mkdir -p build/control
+	cat $^ > $@
+
+.PRECIOUS: build/control/%.om
+build/control/%.bin: build/control/%.om
+	$(INSPECTOR) scan --strict $<
+	{ printf 'target a64macos\n'; cat $<; } | $(TIMEOUT) 30 $(OMC) > $@.tmp
+	chmod +x $@.tmp && codesign -s - -f $@.tmp && mv $@.tmp $@
+
+.PHONY: test-control
+test-control: build/control/replay.bin build/control/restart.bin
+	@set -e; cd build/control; $(TIMEOUT) 10 ./replay.bin; \
+	$(TIMEOUT) 10 ./restart.bin </dev/null >pending; \
+	$(TIMEOUT) 10 ./restart.bin <pending; \
+	rc=0; head -c 135 pending | ./restart.bin || rc=$$?; test $$rc = 32; \
+	rc=0; dd if=/dev/zero bs=136 count=1 2>/dev/null | ./restart.bin || rc=$$?; test $$rc = 33
+
+EV_BIN ?= $(HOME)/workspace/omega-evidentia/build/macos
+CONTROL_ROOT = 586e65713510d9e5920aea7c5a08d4ae7bdf850608c7328f7075b9c8c73da02e
+
+build/control/bind.om: $(OMEGA_MV)/seed/ng/sha256.om tests/control/bind.om
+	@mkdir -p build/control
+	printf 'om2\n' > $@; cat $< >> $@
+	cat tests/control/bind.om >> $@
+
+build/control/cap_check build/control/cap_exec: build/control/%: $(OMEGA_MV)/seed/ng/om4/%.om
+	@mkdir -p build/control
+	{ printf 'target a64macos\n'; cat $<; } | $(TIMEOUT) 30 $(OMC) > $@.tmp
+	chmod +x $@.tmp && codesign -s - -f $@.tmp && mv $@.tmp $@
+
+.PHONY: test-admission
+test-admission: build/control/cap_check build/control/cap_exec build/control/bind.bin
+	@set -eu; d=build/control; ev="$(EV_BIN)"; \
+	rm -f $$d/admission.omev2 $$d/false.omev2 $$d/admission.om4c; \
+	$(TIMEOUT) 15 $$ev/evidentia_store author proofs/admission.evp $$d/admission.omev2; \
+	$(TIMEOUT) 15 $$ev/evidentia_kernel_v2 --verify-v2 $$d/admission.omev2 --no-axioms --require-root $(CONTROL_ROOT); \
+	$$d/cap_check --check proofs/admission.om4cap; \
+	$$d/cap_exec --emit-om4c proofs/admission.om4cap $$d/admission.om4c; \
+	$$d/cap_exec --verify-om4c $$d/admission.om4c; \
+	cat $$d/admission.om4c $$d/admission.omev2 | $$d/bind.bin; \
+	sed 's/(fun u U g)/(fun u U c)/' proofs/admission.evp >$$d/false.evp; \
+	$$ev/evidentia_store author $$d/false.evp $$d/false.omev2; \
+	rc=0; $$ev/evidentia_kernel_v2 --verify-v2 $$d/false.omev2 --no-axioms || rc=$$?; test $$rc = 76; \
+	rc=0; cat $$d/admission.om4c $$d/false.omev2 | $$d/bind.bin || rc=$$?; test $$rc = 72; \
+	cp $$d/admission.omev2 $$d/damaged; printf X | dd of=$$d/damaged bs=1 seek=0 conv=notrunc 2>/dev/null; \
+	if $$ev/evidentia_kernel_v2 --verify-v2 $$d/damaged --no-axioms; then exit 1; fi
+
+test-control: test-admission
+
+build/parts/control.om3: build/control/replay.om
+	@mkdir -p build/parts
+	sed '1s/^om2$$/om3/' $< > $@
+
+.PHONY: test-control-lowering
+test-control-lowering: build/lowered/control.om
+	cmp $< build/control/replay.om
+	@set -e; cd build/control; \
+	{ printf 'target a64macos\n'; sed '/^fn ix_current /,/^fn ix_allowed /s/^for j ulong 3$$/for j ulong 1/' replay.om; } | $(TIMEOUT) 30 $(OMC) > mutant; \
+	chmod +x mutant; codesign -s - -f mutant; rc=0; $(TIMEOUT) 10 ./mutant || rc=$$?; test $$rc = 11
+
+test-control: test-control-lowering

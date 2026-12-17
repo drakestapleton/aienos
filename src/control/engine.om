@@ -1,0 +1,275 @@
+om2
+note Internal values only. Each actor has one scene-owned history and monotone effect IDs.
+note Argument handles refer to immutable, validated local payloads. A proposal cannot mint one.
+const IX_INSPECT ulong 1
+const IX_LOCATE ulong 2
+const IX_POINT ulong 3
+const IX_EXPLAIN ulong 4
+const IX_APPEND ulong 5
+const IX_PREPEND ulong 6
+const IX_INSERT ulong 7
+const IX_REPLACE ulong 8
+const IX_PAUSE ulong 9
+const IX_RESUME ulong 10
+const IX_CANCEL ulong 11
+const IX_UNDO ulong 12
+const IX_VERIFIED ulong 1
+const IX_UNCHANGED ulong 2
+const IX_REFUSED ulong 3
+const IX_STAGED ulong 4
+const IX_UNCERTAIN ulong 5
+const IX_CANCELLED ulong 6
+
+note Proposal + command (9 words). Effect IDs are monotone per actor across generations.
+const IX_ACT ulong 0
+const IX_GEN ulong 1
+const IX_REQ ulong 2
+const IX_OBJ ulong 3
+const IX_VER ulong 4
+const IX_ID ulong 5
+const IX_OP ulong 6
+const IX_ARG ulong 7
+const IX_FINAL ulong 8
+note Grant binds all nine words. The scene fills epoch and exclusive expiry.
+const IX_EPOCH ulong 9
+const IX_EXP ulong 10
+note Observation (5 words) object, version, permission epoch, unique, sensitive.
+note Receipt (5 words) effect, object, observed version, observed, expected state matches.
+note History (17 words) actor, generation, request, high water mark, paused,
+note last undo object/version/effect, then the complete pending proposal.
+const IX_HIGH ulong 3
+const IX_PAUSED ulong 4
+const IX_PENDING ulong 8
+
+fn ix_write kind ulong to bool
+ret or and ge kind IX_APPEND le kind IX_REPLACE eq kind IX_UNDO
+end
+fn ix_current h view ulong 17 p view ulong 9 to bool
+if or lt get h IX_ACT 1 gt get h IX_ACT 4
+ret false
+end
+for j ulong 3
+if or eq get h j 0 ne get h j get p j
+ret false
+end
+end
+ret true
+end
+fn ix_allowed h view ulong 17 p view ulong 9 g view ulong 11 o view ulong 5 now ulong to bool
+if not ix_current h p
+ret false
+end
+if or ne get o 3 1 ne get o 4 0
+ret false
+end
+if or eq get p IX_OBJ 0 ne get p IX_OBJ get o 0
+ret false
+end
+if or ne get p IX_VER get o 1 eq get o 2 0
+ret false
+end
+if or ne get o 2 get g IX_EPOCH ge now get g IX_EXP
+ret false
+end
+for j ulong 9
+if ne get g j get p j
+ret false
+end
+end
+op = get p IX_OP
+if or lt op IX_INSPECT gt op IX_UNDO
+ret false
+end
+if gt get p IX_FINAL 1
+ret false
+end
+if and eq get p IX_FINAL 0 gt op IX_EXPLAIN
+ret false
+end
+if and ix_write op eq get p IX_ARG 0
+ret false
+end
+if eq op IX_UNDO
+if ne get h 7 get p IX_ARG
+ret false
+end
+ret and eq get h 5 get o 0 eq get h 6 get o 1
+end
+ret true
+end
+note The scene must persist a staged reservation before an adapter may dispatch.
+fn ix_begin h edit ulong 17 p view ulong 9 g view ulong 11 o view ulong 5 now ulong to ulong
+if not ix_allowed h p g o now
+ret IX_REFUSED
+end
+if le get p IX_ID get h IX_HIGH
+ret IX_REFUSED
+end
+op = get p IX_OP
+if and ge op IX_PAUSE le op IX_CANCEL
+if eq get h IX_REQ 18446744073709551615
+ret IX_REFUSED
+end
+put h IX_REQ add get h IX_REQ 1
+put h IX_PAUSED 0
+if eq op IX_PAUSE
+put h IX_PAUSED 1
+end
+put h IX_HIGH get p IX_ID
+if eq op IX_CANCEL
+ret IX_CANCELLED
+end
+ret IX_VERIFIED
+end
+if ne get h IX_PENDING 0
+ret IX_UNCERTAIN
+end
+if ne get h IX_PAUSED 0
+ret IX_REFUSED
+end
+put h IX_HIGH get p IX_ID
+for j ulong 9
+put h add IX_PENDING j get p j
+end
+ret IX_STAGED
+end
+fn ix_reserved h view ulong 17 p view ulong 9 to bool
+for i ulong 9
+if ne get h add IX_PENDING i get p i
+ret false
+end
+end
+ret ne get h IX_PENDING 0
+end
+fn ix_clear h edit ulong 17 to void
+for j ulong 9
+put h add IX_PENDING j 0
+end
+end
+note Only trusted local readback can settle a pending operation.
+fn ix_finish h edit ulong 17 p view ulong 9 g view ulong 11 o view ulong 5 r view ulong 5 now ulong to ulong
+if not ix_reserved h p
+ret IX_REFUSED
+end
+if not ix_allowed h p g o now
+ret IX_UNCERTAIN
+end
+if or ne get r 3 1 gt get r 4 1
+ret IX_UNCERTAIN
+end
+if or ne get r 0 get p IX_ID ne get r 1 get p IX_OBJ
+ret IX_UNCERTAIN
+end
+if eq get r 4 0
+if ne get r 2 get p IX_VER
+ret IX_UNCERTAIN
+end
+ix_clear h
+ret IX_UNCHANGED
+end
+if ix_write get p IX_OP
+if le get r 2 get p IX_VER
+ret IX_UNCERTAIN
+end
+put h 5 get r 1
+put h 6 get r 2
+put h 7 get r 0
+if eq get p IX_OP IX_UNDO
+put h 7 0
+end
+else
+if ne get r 2 get p IX_VER
+ret IX_UNCERTAIN
+end
+end
+ix_clear h
+ret IX_VERIFIED
+end
+note Journal adapter supplies an independently trusted, monotone checkpoint and exact length.
+note Restoring a reservation cannot grant a second dispatch. No permissions are serialized.
+fn ix_pack h view ulong 17 outbuf edit uchar 136 to void
+for j ulong 17
+for k ulong 8
+put outbuf add mul j 8 k uchar and shr get h j mul k 8 255
+end
+end
+end
+fn ix_restore h edit ulong 17 data view uchar 136 who ulong generation ulong floorid ulong to bool
+temp = new ulong 17 0
+for j ulong 17
+v = ulong 0
+for k ulong 8
+v = or v shl ulong get data add mul j 8 k mul k 8
+end
+put temp j v
+end
+if or or lt who 1 gt who 4 ne who get temp IX_ACT
+ret false
+end
+if or eq generation 0 ne generation get temp IX_GEN
+ret false
+end
+if or eq get temp IX_REQ 0 ne get temp IX_HIGH floorid
+ret false
+end
+if or gt get temp IX_PAUSED 1 gt get temp 7 floorid
+ret false
+end
+if ne get temp IX_PENDING 0
+if or ne get temp 8 who ne get temp 9 generation
+ret false
+end
+if or eq get temp 13 0 gt get temp 13 floorid
+ret false
+end
+else
+for j ulong 9
+if ne get temp add IX_PENDING j 0
+ret false
+end
+end
+end
+for j ulong 17
+put h j get temp j
+end
+ret true
+end
+note Reconcile an obsolete reservation after fresh, separately authorized local inspection.
+note Never turn a cancelled result into success or authorize a new effect here.
+fn ix_retire h edit ulong 17 p view ulong 9 readback view ulong 5 to ulong
+if or ix_current h p not ix_reserved h p
+ret IX_REFUSED
+end
+if or ne get readback 0 get p IX_ID ne get readback 1 get p IX_OBJ
+ret IX_UNCERTAIN
+end
+if or ne get readback 3 1 lt get readback 2 get p IX_VER
+ret IX_UNCERTAIN
+end
+ix_clear h
+ret IX_CANCELLED
+end
+
+note Resolve the strongest available target. Duplicate matches at the same level stop resolution.
+note Four rows of object/version/epoch/unique/sensitive. A zero object denotes absent data.
+fn ix_resolve rows view ulong 20 outobs edit ulong 5 to bool
+for k ulong 5
+put outobs k 0
+end
+for i ulong 4
+base = mul i 5
+if ne get rows base 0
+if or ne get rows add base 3 1 ne get rows add base 4 0
+ret false
+end
+if eq get rows add base 2 0
+ret false
+end
+for j ulong 5
+put outobs j get rows add base j
+end
+ret true
+end
+end
+ret false
+end

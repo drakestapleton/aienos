@@ -1,0 +1,30 @@
+note Input is one OM4C01 capsule followed by its OMEV02 proof. Both validated separately.
+fn main to int
+raw = new uchar 65536 0
+used = ulong 0
+while lt used 65536 bound 65536
+nread = read 0 raw used sub 65536 used
+if lt nread 0
+ret 70
+end
+if eq nread 0
+break
+end
+used = add used ulong nread
+end
+if or le used 128 ge used 65536
+ret 71
+end
+for i ulong sub used 128 bound 65536
+put sh_dat i get raw add i 128
+end
+sh_init
+sh_all sub used 128
+sh_out
+for j ulong 32
+if ne get sh_dig j get raw add j 40
+ret 72
+end
+end
+ret 0
+end

@@ -1,0 +1,26 @@
+; Church encoding of the admission conjunction with no imported axioms.
+def Control.Admit
+  (forall current Prop (forall granted Prop (forall unused Prop Prop)))
+  (fun current Prop (fun granted Prop (fun unused Prop
+    (forall out Prop (forall k (forall c current (forall g granted (forall u unused out))) out)))))
+def Control.False Prop (forall X Prop X)
+theorem Control.stale
+  (forall C Prop (forall G Prop (forall U Prop
+    (forall stale (forall c C Control.False)
+      (forall a (Control.Admit C G U) Control.False)))))
+  by intro C intro G intro U intro stale intro a exact
+    (a Control.False (fun c C (fun g G (fun u U (stale c)))))
+theorem Control.authority
+  (forall C Prop (forall G Prop (forall U Prop
+    (forall a (Control.Admit C G U) G))))
+  by intro C intro G intro U intro a exact
+    (a G (fun c C (fun g G (fun u U g))))
+; After reservation the high-water mark is the submitted ID. A retry would
+; require the same ID to be strictly greater than itself.
+theorem Control.noReplay
+  (forall Id Type (forall newer (forall x Id (forall y Id Prop))
+    (forall strict (forall x Id (forall bad (newer x x) Control.False))
+      (forall effect Id (forall C Prop (forall G Prop
+        (forall retry (Control.Admit C G (newer effect effect)) Control.False)))))))
+  by intro Id intro newer intro strict intro effect intro C intro G intro retry exact
+    (retry Control.False (fun c C (fun g G (fun u (newer effect effect) (strict effect u)))))

@@ -1,0 +1,159 @@
+fn ix_grant g edit ulong 11 p view ulong 9 to void
+for j ulong 9
+put g j get p j
+end
+put g IX_EPOCH 8
+put g IX_EXP 99
+end
+fn main to int
+h = new ulong 17 0
+p = new ulong 9 0
+g = new ulong 11 0
+o = new ulong 5 0
+r = new ulong 5 0
+for j ulong 3
+put h j add j 1
+end
+for j ulong 6
+put p j add j 1
+end
+put p IX_OP IX_INSERT
+put p IX_ARG 7
+put p IX_FINAL 1
+put o 0 4
+put o 1 5
+put o 2 8
+put o 3 1
+rows = new ulong 20 0
+for j ulong 5
+put rows add j 5 get o j
+end
+put rows 0 4
+if ix_resolve rows o
+ret 49
+end
+put rows 0 0
+if not ix_resolve rows o
+ret 50
+end
+put r 0 6
+put r 1 4
+put r 2 6
+put r 4 1
+for j ulong 3
+put p j 9
+ix_grant g p
+if ne ix_begin h p g o 1 IX_REFUSED
+ret 11
+end
+put p j add j 1
+end
+ix_grant g p
+for j ulong 9
+put g j 17
+if ne ix_begin h p g o 1 IX_REFUSED
+ret 12
+end
+ix_grant g p
+end
+put o 2 9
+if ne ix_begin h p g o 1 IX_REFUSED
+ret 13
+end
+put o 2 8
+put p IX_FINAL 0
+ix_grant g p
+if ne ix_begin h p g o 1 IX_REFUSED
+ret 14
+end
+put p IX_FINAL 1
+ix_grant g p
+if ne ix_begin h p g o 99 IX_REFUSED
+ret 15
+end
+if ne ix_begin h p g o 1 IX_STAGED
+ret 16
+end
+if ne ix_finish h p g o r 2 IX_UNCERTAIN
+ret 17
+end
+put r 3 1
+if ne ix_begin h p g o 2 IX_REFUSED
+ret 18
+end
+if ne ix_finish h p g o r 2 IX_VERIFIED
+ret 19
+end
+if ne ix_finish h p g o r 3 IX_REFUSED
+ret 20
+end
+put p IX_VER 6
+put o 1 6
+put p IX_ID 7
+put p IX_OP IX_UNDO
+put p IX_ARG 6
+ix_grant g p
+if ne ix_begin h p g o 3 IX_STAGED
+ret 21
+end
+put r 0 7
+put r 2 7
+if ne ix_finish h p g o r 4 IX_VERIFIED
+ret 22
+end
+if ne get h 7 0
+ret 23
+end
+for i ulong 12
+op = add i 1
+put p IX_OP op
+put p IX_ID add 20 i
+put p IX_REQ get h IX_REQ
+put p IX_ARG 7
+ix_grant g p
+status = ix_begin h p g o 5
+if or eq op IX_PAUSE eq op IX_RESUME
+if ne status IX_VERIFIED
+ret 41
+end
+else
+if eq op IX_CANCEL
+if ne status IX_CANCELLED
+ret 42
+end
+else
+if eq op IX_UNDO
+if ne status IX_REFUSED
+ret 43
+end
+else
+if ne status IX_STAGED
+ret 44
+end
+put r 0 get p IX_ID
+put r 2 get p IX_VER
+put r 4 0
+if ne ix_finish h p g o r 6 IX_UNCHANGED
+ret 45
+end
+end
+end
+end
+end
+put p IX_OP IX_APPEND
+put p IX_ID 40
+put p IX_REQ get h IX_REQ
+ix_grant g p
+if ne ix_begin h p g o 6 IX_STAGED
+ret 46
+end
+put h IX_REQ add get h IX_REQ 1
+put r 0 40
+if ne ix_finish h p g o r 7 IX_UNCERTAIN
+ret 47
+end
+if ne ix_retire h p r IX_CANCELLED
+ret 48
+end
+ret 0
+end

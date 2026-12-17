@@ -1,0 +1,68 @@
+fn main to int
+h = new ulong 17 0
+p = new ulong 9 0
+g = new ulong 11 0
+o = new ulong 5 0
+r = new ulong 5 0
+jbuf = new uchar 136 0
+for j ulong 3
+put h j 1
+put p j 1
+end
+put p IX_OBJ 7
+put p IX_VER 2
+put p IX_ID 9
+put p IX_OP IX_APPEND
+put p IX_ARG 17
+put p IX_FINAL 1
+for j ulong 9
+put g j get p j
+end
+put g IX_EPOCH 1
+put g IX_EXP 9
+put o 0 7
+put o 1 2
+put o 2 1
+put o 3 1
+n = read 0 jbuf 0 136
+if eq n 0
+if ne ix_begin h p g o 1 IX_STAGED
+ret 30
+end
+ix_pack h jbuf
+if ne write 1 jbuf 0 136 136
+ret 31
+end
+ret 0
+end
+if ne n 136
+ret 32
+end
+if not ix_restore h jbuf 1 1 9
+ret 33
+end
+if ne ix_begin h p g o 2 IX_REFUSED
+ret 34
+end
+put r 0 9
+put r 1 8
+put r 2 3
+put r 3 1
+put r 4 1
+if ne ix_finish h p g o r 2 IX_UNCERTAIN
+ret 35
+end
+put r 1 7
+put o 2 2
+if ne ix_finish h p g o r 2 IX_UNCERTAIN
+ret 36
+end
+put o 2 1
+if ne ix_finish h p g o r 2 IX_VERIFIED
+ret 37
+end
+if ne ix_begin h p g o 2 IX_REFUSED
+ret 38
+end
+ret 0
+end
