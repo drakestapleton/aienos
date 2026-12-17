@@ -14,7 +14,7 @@ CLI_MODS      := kcindex decode devtree envelope lfcopy literal
 DARWIN_MODS   := darwin stream
 BOARD_MODS    := macboard storage vcpu vmfiles vmrestore macpilot turns
 
-.PHONY: all compilers verify-aegis build test-el2 test-el2-macboard clean
+.PHONY: all compilers verify-aegis test-lower-atomic build test-el2 test-el2-macboard clean
 
 all: compilers verify-aegis build test-el2 test-el2-macboard
 
@@ -32,24 +32,76 @@ build/ng_macos: $(OMEGA_MV)/seed/ng/ng.units
 	chmod +x $@
 	codesign -s - -f $@ 2>/dev/null
 
+.PHONY: FORCE_AEGIS
+FORCE_AEGIS:
+
 define LOWER_SCAN
 	@mkdir -p build/lowered build/logs
-	ssh -o ConnectTimeout=8 $(SPARK) "mkdir -p /tmp/aienos-aegis/memo && cat > /tmp/aienos-aegis/$(1).om3 && timeout 30 $(AEGIS_BIN) verify-om3 /tmp/aienos-aegis/$(1).om3 /tmp/aienos-aegis/memo /tmp/aienos-aegis/$(1).lowered > /tmp/aienos-aegis/$(1).verify && cat /tmp/aienos-aegis/$(1).verify >&2 && cat /tmp/aienos-aegis/$(1).lowered" < $(2) > build/lowered/$(1).om 2> build/logs/$(1).aegis.txt
-	grep -q "OM3_AEGIS PASS" build/logs/$(1).aegis.txt
-	$(INSPECTOR) scan --strict build/lowered/$(1).om > build/logs/$(1).scan.json
+	@set -e; \
+	tmp_om=""; tmp_aegis=""; tmp_scan=""; \
+	cleanup() { \
+		rc=$$?; \
+		trap - EXIT INT TERM HUP; \
+		if [ "$$rc" -ne 0 ] && [ -n "$$tmp_aegis" ] && [ -s "$$tmp_aegis" ]; then \
+			cat "$$tmp_aegis" >&2; \
+		fi; \
+		rm -f $${tmp_om:+"$$tmp_om"} $${tmp_aegis:+"$$tmp_aegis"} $${tmp_scan:+"$$tmp_scan"}; \
+		if [ "$$rc" -ne 0 ]; then \
+			rm -f "build/lowered/$(1).om" "build/logs/$(1).aegis.txt" "build/logs/$(1).scan.json"; \
+		fi; \
+		exit "$$rc"; \
+	}; \
+	trap cleanup EXIT; trap 'exit 1' INT TERM HUP; \
+	tmp_om="$$(mktemp "build/lowered/$(1).om.tmp.XXXXXX")"; \
+	tmp_aegis="$$(mktemp "build/logs/$(1).aegis.txt.tmp.XXXXXX")"; \
+	tmp_scan="$$(mktemp "build/logs/$(1).scan.json.tmp.XXXXXX")"; \
+	ssh -o ConnectTimeout=8 $(SPARK) 'set -e; rdir=$$(mktemp -d /tmp/aienos-check.XXXXXX); mkdir "$$rdir/memo"; trap '\''rm -rf "$$rdir"'\'' EXIT; cat > "$$rdir/$(1).om3"; timeout 30 $(AEGIS_BIN) verify-om3 "$$rdir/$(1).om3" "$$rdir/memo" "$$rdir/$(1).lowered" > "$$rdir/$(1).verify" || { rc=$$?; cat "$$rdir/$(1).verify" >&2; exit $$rc; }; cat "$$rdir/$(1).verify" >&2; test -s "$$rdir/$(1).lowered"; cat "$$rdir/$(1).lowered"' < "$(2)" > "$$tmp_om" 2> "$$tmp_aegis"; \
+	test -s "$$tmp_om"; \
+	grep -q "OM3_AEGIS PASS" "$$tmp_aegis"; \
+	$(INSPECTOR) scan --strict "$$tmp_om" > "$$tmp_scan"; \
+	test -s "$$tmp_scan"; \
+	mv -f "$$tmp_aegis" "build/logs/$(1).aegis.txt"; \
+	mv -f "$$tmp_scan" "build/logs/$(1).scan.json"; \
+	mv -f "$$tmp_om" "build/lowered/$(1).om"
 endef
 
-build/lowered/%.om: src/el2/%.om
+build/lowered/%.om: src/el2/%.om Makefile FORCE_AEGIS
 	$(call LOWER_SCAN,$*,$<)
 
-build/lowered/%.om: src/macboard/%.om
+build/lowered/%.om: src/macboard/%.om Makefile FORCE_AEGIS
 	$(call LOWER_SCAN,$*,$<)
 
-build/lowered/%.om: src/darwin/%.om
+build/lowered/%.om: src/darwin/%.om Makefile FORCE_AEGIS
 	$(call LOWER_SCAN,$*,$<)
 
 verify-aegis: $(addprefix build/lowered/,$(addsuffix .om,$(EL2_MODS) $(CLI_MODS) $(DARWIN_MODS) $(BOARD_MODS)))
 	@echo "[PASS] All 19 OM-3 units passed OM3_AEGIS (COLD_PROVED) and omega-inspector scan --strict (CLEAN)."
+
+test-lower-atomic:
+	@set -e; \
+	dir="$$(mktemp -d)"; trap 'rm -rf "$$dir"' EXIT; \
+	cp Makefile "$$dir/"; mkdir -p "$$dir/src/el2"; cp src/el2/el1client.om "$$dir/src/el2/"; \
+	cd "$$dir"; mkdir -p build/lowered build/logs; \
+	check_clean() { \
+		if [ -e build/lowered/el1client.om ]; then echo "[FAIL] final lowered path exists after failure"; exit 1; fi; \
+		if [ -e build/logs/el1client.aegis.txt ] || [ -e build/logs/el1client.scan.json ]; then echo "[FAIL] final log path exists after failure"; exit 1; fi; \
+		for f in build/lowered/el1client.om.tmp.* build/logs/el1client.aegis.txt.tmp.* build/logs/el1client.scan.json.tmp.*; do \
+			if [ -e "$$f" ]; then echo "[FAIL] leftover temp file: $$f"; exit 1; fi; \
+		done; \
+	}; \
+	if $(MAKE) --no-print-directory build/lowered/el1client.om SPARK=-V >/dev/null 2>&1; then echo "[FAIL] expected initial SPARK=-V failure"; exit 1; fi; \
+	check_clean; \
+	if $(MAKE) --no-print-directory build/lowered/el1client.om SPARK=-V >/dev/null 2>&1; then echo "[FAIL] expected retry SPARK=-V failure"; exit 1; fi; \
+	check_clean; \
+	printf 'stale\n' > build/lowered/el1client.om; \
+	touch build/lowered/el1client.om; \
+	if $(MAKE) --no-print-directory build/lowered/el1client.om SPARK=-V >/dev/null 2>&1; then echo "[FAIL] expected stale-output SPARK=-V failure"; exit 1; fi; \
+	check_clean; \
+	if $(MAKE) --no-print-directory build/lowered/el1client.om SPARK=-V >/dev/null 2>&1; then echo "[FAIL] expected post-stale retry SPARK=-V failure"; exit 1; fi; \
+	check_clean; \
+	if $(MAKE) --no-print-directory build/lowered/el1client.om SPARK=-oInvalidOption=1 >/dev/null 2>&1; then echo "[FAIL] expected ssh option failure"; exit 1; fi; \
+	check_clean; \
+	echo "[PASS] test-lower-atomic (atomic temp, failure cleanup, nonempty/verdict gate, stale-output purge, offline retry via SPARK=-V)"
 
 build/el2link.bin: build/lowered/el2link.om
 	{ printf 'target a64macos\n'; cat $<; } | $(TIMEOUT) 60 $(OMC) > $@
