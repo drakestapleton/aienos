@@ -1,0 +1,171 @@
+--- a64.om
++++ host_backend.om
+@@ -2828,6 +2828,7 @@
+ note x0..x7 at 0..63, d0..d7 at 64..127. Saves x19 and x20 on the Omega stack (floor checked, trap 6), keeps the
+ note Omega sp in x19 and the file's address in x20, moves sp to the saved system stack, loads the sixteen registers,
+ note BLR X16, stores x0, x1 back at 0 and d0..d3 at 64, and restores. The word's value is x0.
++global host_pc ulong 4
+ fn a6_hlib o ulong w ulong to void
+ if eq w 241
+ k = a6_src a6_arg o 1 16
+@@ -2846,6 +2847,13 @@
+ a6_emitw 0x8b110d29
+ a6_emitw 0xf100423f
+ a6_emitw 0x9a803120
++note Extra host functions 18..21. Select without clobbering the callback index in x16.
++for i ulong 4
++a6_movi 9 sub 16777216 get host_pc i
++a6_emitw 0xcb090389
++a6_ew a_subsxi 31 16 add 18 i 0 0
++a6_emitw 0x9a800120
++end
+ end
+ end
+ if eq w 242
+@@ -2874,8 +2882,13 @@
+ a6_fx a_bcond 3 add a_tlab 6
+ a6_emitw 0x910003f3
+ a6_emitw 0xaa1103f4
++note Only the initial Omega stack needs a switch to the saved dyld stack.
++note A callback or reentrant call stays on its own invoking thread.
++a6_movi 9 8388608
++a6_ew a_addx 9 28 9 0 0
++a6_emitw 0xeb09027f
++a6_ew a_bcond 2 4 0 0 0
+ a6_emitw 0xd1401389
+-a6_emitw 0xf9000d33
+ a6_emitw 0xf9400929
+ a6_emitw 0x9100013f
+ a6_emitw 0xa9400680
+@@ -4851,6 +4864,7 @@
+ note x29, x30, x27 and x28 and the link words 16 and 24 in a 48-byte C frame, finds x28 again from its own address,
+ note makes the C stack the one later libcalls use (link word 16), moves to the Omega stack where the enclosing
+ note libcall left it (link word 24), calls the callback function with (k, x0..x4) and gives its x0 back.
++note Never share a callback stack pointer through the process link page.
+ fn a6_back to void
+ put a_bks 0 0
+ n = get i_n 3
+@@ -4883,12 +4897,7 @@
+ a6_ew a_adr 9 0 0 0 0
+ a6_movi 10 sub 16777216 pc
+ a6_ew a_addx 28 9 10 0 0
+-a6_emitw 0xd1401389
+-a6_emitw 0xa9412d2a
+-a6_emitw 0xa9022fea
+ a6_emitw 0x910003fb
+-a6_emitw 0xf900093b
+-a6_emitw 0x9100017f
+ a6_emitw 0xaa0403e5
+ a6_emitw 0xaa0303e4
+ a6_emitw 0xaa0203e3
+@@ -4904,9 +4913,6 @@
+ put a_ncl 0 add c 1
+ a6_emitw 0
+ a6_emitw 0x9100037f
+-a6_emitw 0xd1401389
+-a6_emitw 0xa9422fea
+-a6_emitw 0xa9012d2a
+ a6_emitw 0xa94173fb
+ a6_emitw 0xa8c37bfd
+ a6_emitw 0xd65f03c0
+@@ -4955,6 +4961,21 @@
+ put a_bks 0 0
+ if eq get a_tgt 0 1
+ a6_back
++note Aligned 64-bit LDAR and STLR for the host signal slots.
++put host_pc 0 get a_cn 0
++a6_emitw 0xc8dffc00
++a6_emitw 0xd65f03c0
++put host_pc 1 get a_cn 0
++a6_emitw 0xc89ffc01
++a6_emitw 0xd65f03c0
++put host_pc 2 get a_cn 0
++aien_q4dot
++note URLSession delegate completion block in x5, tail-call invoke(block, nil).
++put host_pc 3 get a_cn 0
++a6_mov 0 5
++a6_movi 1 0
++a6_emitw 0xf9400810
++a6_emitw 0xd61f0200
+ end
+ n = get i_n 3
+ f = ulong 1
+@@ -5509,3 +5530,78 @@
+ a6_mvfrom r 0
+ end
+ end
++fn aien_q4dot to void
++a6_emitw 0x4f00e5ff
++rowpc = get a_cn 0
++a6_mov 8 3
++a6_mov 9 4
++a6_emitw 0x4f00041e
++grouppc = get a_cn 0
++a6_ew a_subsxi 31 9 2 0 0
++lastpair = get a_cn 0
++a6_emitw 0
++a6_emitw 0xacc15514
++a6_emitw 0xfc408437
++a6_emitw 0xfc408458
++a6_emitw 0x0e217af7
++a6_emitw 0x0e217b18
++for groupidx ulong 4
++a6_emitw 0xacc10400
++a6_emitw 0xacc14510
++a6_emitw 0xacc14d12
++a6_emitw 0x4e3f1c02
++a6_emitw 0x6f0c0403
++a6_emitw 0x4e3f1c24
++a6_emitw 0x6f0c0425
++a6_emitw 0x4f000406
++a6_emitw 0x4e909446
++a6_emitw 0x4e919466
++a6_emitw 0x4e929486
++a6_emitw 0x4e9394a6
++a6_emitw 0x4eb1b8c7
++a6_emitw add 0x6e0404f6 shl groupidx 19
++end
++a6_emitw 0x4e21dad6
++a6_emitw 0x6e34ded6
++a6_emitw 0x4e37cede
++a6_emitw 0x4e38cebe
++a6_emitw 0xf1001129
++a6_ew a_bcond 1 a6_wd get a_cn 0 grouppc 0 0 0
++reducepc = get a_cn 0
++a6_emitw 0x14000000
++a6_putw lastpair a6_enc a_bcond 0 a6_wd lastpair get a_cn 0 0 0 0
++note Final two 64-element groups. Exact four-byte loads for fp16 scale/bias. Upper product lanes are zero.
++a6_emitw 0xacc15514
++a6_emitw 0xbc404437
++a6_emitw 0xbc404458
++a6_emitw 0x0e217af7
++a6_emitw 0x0e217b18
++a6_emitw 0x4f000416
++for groupidx ulong 2
++a6_emitw 0xacc10400
++a6_emitw 0xacc14510
++a6_emitw 0xacc14d12
++a6_emitw 0x4e3f1c02
++a6_emitw 0x6f0c0403
++a6_emitw 0x4e3f1c24
++a6_emitw 0x6f0c0425
++a6_emitw 0x4f000406
++a6_emitw 0x4e909446
++a6_emitw 0x4e919466
++a6_emitw 0x4e929486
++a6_emitw 0x4e9394a6
++a6_emitw 0x4eb1b8c7
++a6_emitw add 0x6e0404f6 shl groupidx 19
++end
++a6_emitw 0x4e21dad6
++a6_emitw 0x6e34ded6
++a6_emitw 0x4e37cede
++a6_emitw 0x4e38cebe
++a6_putw reducepc a6_enc a_b a6_wd reducepc get a_cn 0 0 0 0 0
++a6_emitw 0x6e3ed7de
++a6_emitw 0x7e30dbde
++a6_emitw 0xbc0044be
++a6_emitw 0xf10004c6
++a6_ew a_bcond 1 a6_wd get a_cn 0 rowpc 0 0 0
++a6_emitw 0xd65f03c0
++end

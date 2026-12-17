@@ -11,7 +11,7 @@ AienOS is an operating environment and freestanding ARMv8-A EL2 hypervisor writt
 | Freestanding EL2 supervisor, linker, `AIENRES1` & virtual Mac board (`src/el2/`) | `QEMU_EL2_PASS` | `8/8` Stage-2 isolation tests + full `el2kernel01` (LLM, Whisper Q8, Kokoro Q8, personal voice, Darwin Mach-O `dirname` + 32-case stream filter, 1-bit tamper rejection) + `4/4` converged virtual Mac board tests (`VMAppleCfg` RO, PL011, RTC/CTRR, `vmapple-blk` DMA, pause/resume, PSCI, `pvpanic`, bad-DMA rejection). | Physical J413 hardware window (Milestone 5 readiness gate). |
 | Virtual Mac board & live XNU handoff (`src/macboard/macboard.om`) | `HOST_HVF_XNU_ENTRY_PASS` | Resolved `iBoot Panic: 1205` (`VMAppleCfg` SysCfg + `avp-rtc`/`avp-ctrr`/`pl031`/`pl061` + `EC=0x18` sysreg trap); `mBoot` hands off to XNU (`0x7602c480`, `boot_args` rev=3/ver=2, `XNU handoffs 1`) and executes past `ACTLR_EL1` into `0x76978000`; `AIEN_NO_SYSCFG=1` negative control reproduces pre-fix reset (`0x84000009`, `XNU handoffs 0`). | Converge virtual board devices under freestanding EL2 (Milestone 4); full macOS userspace/display bring-up is future work. |
 | IM4P / LZFSE / DeviceTree / KernelCollection (`src/macboard/`) | `HOST_ORACLE_PASS` | `decode` matches `vma2macosap` (60,824 B) and `j413ap` (315,444 B) byte for byte and rejects `bad-0.im4p` (`rc=70`); `devtree` matches `vma2macosap`; `kcindex` matches `otool` (219 vma2 / 353 mac14g entries) and rejects swapped profiles (`rc=80`). | Complete. |
-| OM-3 static & region verification | `OM3_AEGIS_PASS` | `19/19` standalone OM-3 modules pass `OM3_AEGIS` (`COLD_PROVED`) and `omega-inspector scan --strict` (`CLEAN`, `rc=0`). | Split-unit `OM3_AEGIS` automation for `src/guest/guest.om` and `src/host/host.om` (> 256 KiB). |
+| OM-3 static & region verification | `OM3_AEGIS_PASS` | `19/19` standalone OM-3 modules pass `OM3_AEGIS` (`COLD_PROVED`) and `omega-inspector scan --strict` (`CLEAN`, `rc=0`). | The separate interaction baseline checks host and guest in slices. Cross-slice call graph analysis remains open. |
 | Physical MacBook J413 bare-metal boot | `BLOCKED_HARDWARE` | Not attempted in this repository. | Requires explicit physical hardware window after Milestones 2-5. |
 
 ## Repository Layout
@@ -42,3 +42,12 @@ shasum -a 256 -c docs/evidence/SHA256SUMS.txt
 ## License & Trademarks
 
 Licensed under `Apache-2.0 WITH LLVM-exception` (see [LICENSE](LICENSE)) with trademark reservations in [NOTICE](NOTICE).
+
+## Interaction baseline
+
+Run `make -j2 test-interaction-baseline` on an Apple Silicon Mac with a GUI session,
+the pinned tools, Spark Aegis and the local v3 EFI resource image. Set
+`LOCAL_EFI` to override the default installed app resource. This test boots
+the newly built guest under QEMU. The local image supplies graphics and model
+data only. Keep the private build directory on the local machine. No installation
+or permission changes are required. See [coverage and limits](docs/evidence/interaction-baseline.md).

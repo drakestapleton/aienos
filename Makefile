@@ -133,8 +133,8 @@ build/macboard.raw: build/lowered/macboard.om build/ng_macos entitlements/hyperv
 	chmod +x $@
 	codesign -s - -f --entitlements entitlements/hypervisor.plist $@ 2>/dev/null
 
-build/guest.raw: src/guest/guest.om build/ng_aien3
-	{ printf 'om2 release\n'; grep -v '^@' $< | tail -n +2; } > build/guest.ng
+build/guest.raw: build/checked/guest.om build/ng_aien3
+	{ printf 'om2 release\n'; tail -n +2 $<; } > build/guest.ng
 	{ printf '@ng front-ir\n'; cat build/guest.ng; } | $(TIMEOUT) 60 ./build/ng_aien3 > build/guest.front
 	{ printf '@ng opt\n'; cat build/guest.front; } | $(TIMEOUT) 60 ./build/ng_aien3 > build/guest.opt
 	{ printf '@ng a64 aien3\n'; cat build/guest.opt; } | $(TIMEOUT) 60 ./build/ng_aien3 > $@
@@ -192,3 +192,103 @@ test-el2-macboard: build/el2link.bin build/respack.bin build/supervisor.raw buil
 
 clean:
 	rm -rf build
+
+# Aegis accepts 256 KiB, Inspector indexes at most 256 functions.
+# Only an exact reconstruction of the original program reaches NG.
+build/check_parts build/boot_resources: build/%: tools/%.om
+	@mkdir -p build
+	$(INSPECTOR) scan --strict $<
+	{ printf 'target a64macos\n'; cat $<; } | $(TIMEOUT) 30 $(OMC) > $@.tmp
+	chmod +x $@.tmp && codesign -s - -f $@.tmp && mv $@.tmp $@
+
+build/lowered/%.om: build/parts/%.om3 Makefile FORCE_AEGIS
+	$(call LOWER_SCAN,$*,$<)
+
+build/checked/host.om: src/host/host.om
+build/checked/guest.om: src/guest/guest.om
+build/checked/host.om build/checked/guest.om: build/checked/%.om: build/check_parts FORCE_AEGIS
+	@set -eu; mkdir -p build/parts build/checked; \
+	rm -f $@ $@.tmp; cp src/$*/$*.om $@.input; \
+	for id in $$(seq -w 00 99); do \
+		name=$*$$id; rc=0; \
+		{ printf 'S%s' "$$id"; cat $@.input; } | build/check_parts > build/parts/$$name.om3 || rc=$$?; \
+		if [ $$rc = 3 ]; then break; fi; test $$rc = 0; \
+		$(MAKE) --no-print-directory build/lowered/$$name.om; \
+		file=build/lowered/$$name.om; log=build/logs/$$name; \
+		grep -q 'OM3_AEGIS PASS mode=COLD_PROVED' $$log.aegis.txt; \
+		grep -q "om3_sha256=$$(shasum -a 256 build/parts/$$name.om3 | cut -d' ' -f1)" $$log.aegis.txt; \
+		grep -q "om2_sha256=$$(shasum -a 256 $$file | cut -d' ' -f1)" $$log.aegis.txt; \
+		grep -q '"verdict":"CLEAN","functions":'$$(grep -c '^fn ' $$file)',' $$log.scan.json; \
+		{ printf 'V%s' "$$id"; cat $@.input; printf '\000'; cat $$file; } | build/check_parts >> $@.tmp; \
+		echo "verified $$name"; \
+	done; \
+	test $$rc = 3; cmp $@.input src/$*/$*.om; \
+	sed -e '1s/^om3$$/om2/' -e '/^@region /d' -e '/^@access /d' $@.input > $@.expected; \
+	cmp $@.expected $@.tmp; mv $@.tmp $@
+
+# AienOS-specific ABI. Keep upstream NG and the virtual board compiler unchanged.
+build/ng_host: compiler/host_backend.patch $(OMEGA_MV)/seed/ng/ng.units FORCE_AEGIS
+	@mkdir -p build
+	@set -e; cd "$(OMEGA_MV)"; sed 's/ /  /' seed/ng/ng.units | shasum -a 256 -c - >/dev/null
+	patch -s -f -F 0 -o build/host_a64.om "$(OMEGA_MV)/seed/ng/src/a64.om" < $<
+	@set -e; { printf 'target a64macos\n'; while read -r hash p; do \
+		case "$$p" in seed/ng/src/a64.om) cat build/host_a64.om ;; *) cat "$(OMEGA_MV)/$$p" ;; esac; \
+	done < "$(OMEGA_MV)/seed/ng/ng.units"; } > build/ng_host.om
+	$(TIMEOUT) 60 $(OMC) < build/ng_host.om > $@.tmp
+	chmod +x $@.tmp && codesign -s - -f $@.tmp && mv $@.tmp $@
+
+build/host.raw: build/checked/host.om build/ng_aien3 build/ng_host
+	{ printf 'target macos\nom2 release\n'; tail -n +2 $<; } > build/host.ng
+	{ printf '@ng front-ir\n'; cat build/host.ng; } | $(TIMEOUT) 60 build/ng_aien3 > build/host.front
+	{ printf '@ng opt\n'; cat build/host.front; } | $(TIMEOUT) 60 build/ng_aien3 > build/host.opt
+	{ printf '@ng a64 macho\n'; cat build/host.opt; } | $(TIMEOUT) 60 build/ng_host > $@.tmp
+	chmod +x $@.tmp && codesign -s - -f $@.tmp && codesign -v $@.tmp && mv $@.tmp $@
+
+.PHONY: test-parts test-host test-guest test-interaction-baseline
+test-parts: build/checked/host.om build/checked/guest.om
+	@set -e; for unit in host guest; do \
+		input=build/checked/$$unit.om.input; part=build/lowered/$${unit}00.om; \
+		for fault in body header order missing; do \
+			case $$fault in \
+				body) sed 's/^ret /rex /' $$part ;; \
+				header) sed '1s/om2/om3/' $$part ;; \
+				order) cat build/lowered/$${unit}01.om ;; \
+				missing) sed '$$d' $$part ;; \
+			esac > build/checked/$$unit.bad; \
+			rc=0; { printf V00; cat $$input; printf '\000'; cat build/checked/$$unit.bad; } | \
+				build/check_parts > build/checked/$$unit.reject || rc=$$?; \
+			case $$rc in 19|20|21) ;; *) exit 1 ;; esac; \
+			test ! -s build/checked/$$unit.reject; echo "Rejected $$unit $$fault (exit $$rc)"; \
+		done; \
+	done
+
+test-host: build/host.raw
+	@set -e; mkdir -p build/qa; cd build/qa; \
+	for flag in AIEN_MAC_PORT_CHECK AIEN_ACTION_CHECK AIEN_FLOW_CHECK AIEN_ICON_CHECK; do \
+		env "$$flag=1" /usr/bin/time -l $(TIMEOUT) 20 ../host.raw > $$flag.log 2>&1 || { cat $$flag.log; exit 1; }; \
+		head -n 6 $$flag.log; \
+	done
+
+LOCAL_EFI ?= $(HOME)/Applications/AienOS.app/Contents/Resources/Boot/EFI/BOOT/BOOTAA64.EFI
+FULL_VM = $(TIMEOUT) -k 2 45 $(QEMU) -machine virt,virtualization=on,gic-version=3,secure=off -cpu max -accel tcg -smp 1 -m 1600M -nodefaults -no-reboot -display none -serial stdio -monitor none -nic none -semihosting-config enable=on,target=native -device loader,file=build/private/full.bin,addr=0x40200000,cpu-num=0,force-raw=on
+test-guest: build/guest.raw build/boot_resources build/supervisor.raw build/el2link.bin build/stream.bin build/respack.bin
+	@set -eu; umask 077; test -r "$(LOCAL_EFI)"; mkdir -p build/private; \
+	rc=0; printf 'Gbad' | build/boot_resources > /dev/null || rc=$$?; test $$rc = 85; \
+	{ printf G; head -c 4194304 "$(LOCAL_EFI)"; } | $(TIMEOUT) 10 build/boot_resources > build/private/Canvas.PAK; \
+	{ printf G; cat build/supervisor.raw build/guest.raw build/private/Canvas.PAK; } | $(TIMEOUT) 10 build/el2link.bin > build/private/full.bin; \
+	dd if=build/stream.bin of=build/private/stream.pad bs=135168 count=1 conv=sync 2>/dev/null; \
+	{ printf R; cat "$(LOCAL_EFI)" build/private/stream.pad /usr/bin/dirname; } | $(TIMEOUT) 30 build/boot_resources > build/private/slots; \
+	$(TIMEOUT) 30 build/respack.bin <build/private/slots >build/private/data 2>build/private/hdr; \
+	cat build/private/hdr build/private/data >build/private/res.img; \
+	/usr/bin/time -l $(FULL_VM) -device loader,file=build/private/res.img,addr=0x7a000000,force-raw=on </dev/null >build/logs/complete.log 2>&1; \
+	cat build/logs/complete.log; \
+	sed '/ real /,$$d' build/logs/complete.log >build/private/serial; \
+	sed '/^exit=/d' docs/evidence/m2/el2kernel01.log | cmp - build/private/serial; \
+	for off in 40 65792; do \
+		cp build/private/res.img build/private/bad.img; \
+		printf '\377' | dd of=build/private/bad.img bs=1 seek=$$off conv=notrunc 2>/dev/null; \
+		rc=0; $(FULL_VM) -device loader,file=build/private/bad.img,addr=0x7a000000,force-raw=on </dev/null >build/logs/refuse-$$off.log 2>&1 || rc=$$?; \
+		test $$rc = 46; grep 'Resource integrity violation rejected' build/logs/refuse-$$off.log; \
+	done
+
+test-interaction-baseline: test-parts test-host test-guest test-lower-atomic test-el2 test-el2-macboard

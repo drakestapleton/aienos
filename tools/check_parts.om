@@ -1,0 +1,157 @@
+om2
+note Input Snn + original or Vnn + original + NUL + Aegis output, nn is zero based.
+note Only header region/access directives may be erased. Validate every repeated declaration.
+note Emit the checked header once and the actual verified body. Exit 3 at end of enumeration.
+global buf uchar 1400000
+global starts ulong 100
+text ver "om3\n"
+text region "@region "
+text access "@access "
+text fun "fn "
+fn matches pos ulong limit ulong key view uchar * to bool
+if gt add pos len key limit
+ret false
+end
+for i ulong len key bound 32
+if ne get buf add pos i get key i
+ret false
+end
+end
+ret true
+end
+fn emit_span p ulong n ulong to void
+while gt n 0 bound 1400000
+k = write 1 buf p n
+if le k 0
+exit 8
+end
+p = add p ulong k
+n = sub n ulong k
+end
+end
+fn main to int
+n = ulong 0
+while lt n 1400000 bound 1400000
+k = read 0 buf n sub 1400000 n
+if lt k 0
+ret 9
+end
+if eq k 0
+break
+end
+n = add n ulong k
+end
+if or ge n 1400000 not matches 3 n ver
+ret 10
+end
+check = eq get buf 0 86
+if and not check ne get buf 0 83
+ret 11
+end
+piece = ulong 0
+for i ulong 2
+digit = ulong get buf add 1 i
+if or lt digit 48 gt digit 57
+ret 12
+end
+piece = add mul piece 10 sub digit 48
+end
+p = ulong 3
+count = ulong 0
+header = ulong 0
+size = ulong 0
+while lt p n bound 1400000
+if eq get buf p 0
+break
+end
+if matches p n fun
+if eq count 0
+header = p
+end
+cut = eq count 0
+if not cut
+cut = or ge size 128 ge sub p get starts sub count 1 96000
+end
+if cut
+if ge count 99
+ret 13
+end
+put starts count p
+count = add count 1
+size = 0
+end
+size = add size 1
+end
+if eq get buf p 64
+if or ne count 0 not or matches p n region matches p n access
+ret 14
+end
+end
+while and lt p n ne get buf p 10 bound 512
+if eq get buf p 0
+ret 15
+end
+p = add p 1
+end
+if ge p n
+ret 16
+end
+p = add p 1
+end
+if or eq count 0 ne check lt p n
+ret 17
+end
+if ge piece count
+ret 3
+end
+put starts count p
+first = get starts piece
+spanlen = sub get starts add piece 1 first
+if gt add sub header 3 spanlen 262144
+ret 18
+end
+if not check
+emit_span 3 sub header 3
+emit_span first spanlen
+ret 0
+end
+base = add p 1
+cur = base
+j = ulong 3
+while lt j header bound 262144
+if eq get buf j 64
+while ne get buf j 10 bound 512
+j = add j 1
+end
+else
+while true bound 512
+b = get buf j
+if eq j 5
+b = 50
+end
+if or ge cur n ne get buf cur b
+ret 19
+end
+cur = add cur 1
+if eq b 10
+break
+end
+j = add j 1
+end
+end
+j = add j 1
+end
+if ne add cur spanlen n
+ret 20
+end
+for i ulong spanlen bound 262144
+if ne get buf add first i get buf add cur i
+ret 21
+end
+end
+if eq piece 0
+emit_span base sub cur base
+end
+emit_span cur spanlen
+ret 0
+end

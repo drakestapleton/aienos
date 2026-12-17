@@ -24,3 +24,4 @@ e98eb1c08fc5d74775a64dc8453f57f3b1ca392acc3026760d0a8df8dd9d043a  docs/evidence/
 23ae873302d02da57b779719e58fa6da0c951e683466b3cf8efb9f474d2bbfae  docs/evidence/m4/el2macboard-pvpanic.log
 7f15b03b18ff0f41e315a04c4568d1569a63958570445ed7d4d934edb2f4b106  docs/evidence/m4/el2macboard-bad-blk.log
 381b5a9b24c6401152ef4f245df3fc1bd4d3c9599e5c3d3127a1e3721decde47  docs/evidence/m5-readiness-audit-receipt.md
+e9a863b4dd88604b4e78eacbe281af4583bcc1faf5d341670e748d83e628d386  docs/evidence/interaction-baseline.md

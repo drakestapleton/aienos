@@ -1,0 +1,131 @@
+om2
+note Read the private AienOS v3 EFI pack on stdin, never execute its payload.
+note G emits only the graphics kit. R also takes the padded stream fixture then dirname.
+global chunk uchar 1048576
+global hdr uchar 4096
+global record uchar 16
+fn word p ulong to ulong
+v = ulong 0
+for i ulong 4
+v = or v shl ulong get hdr add p i mul i 8
+end
+ret v
+end
+fn emit n ulong to void
+p = ulong 0
+while lt p n bound 1048576
+r = write 1 chunk p sub n p
+if le r 0
+exit 80
+end
+p = add p ulong r
+end
+end
+fn transfer n ulong copyout bool to void
+while gt n 0 bound 524288000
+k = n
+if gt k 1048576
+k = 1048576
+end
+r = read 0 chunk 0 k
+if le r 0
+exit 81
+end
+if copyout
+emit ulong r
+end
+n = sub n ulong r
+end
+end
+fn slot fd ulong n ulong to void
+for i ulong 8
+put record i uchar and shr fd mul i 8 255
+put record add 8 i uchar and shr n mul i 8 255
+end
+if ne write 1 record 0 16 16
+exit 82
+end
+end
+fn main to int
+if ne read 0 chunk 0 1 1
+ret 83
+end
+graphics = eq get chunk 0 71
+if and not graphics ne get chunk 0 82
+ret 84
+end
+p = ulong 0
+while lt p 4096 bound 4096
+r = read 0 hdr p sub 4096 p
+if le r 0
+ret 85
+end
+p = add p ulong r
+end
+if or or ne word 512 0x4e454941 ne word 516 3 ne word 560 8
+ret 86
+end
+base = word 428
+if or lt base 4096 gt base 2097152
+ret 87
+end
+transfer sub base 4096 false
+pos = ulong 0
+for i ulong 8
+loc = word add 568 mul i 8
+n = word add 572 mul i 8
+if or lt loc pos gt loc 524288000
+ret 88
+end
+if or eq n 0 gt n sub 524288000 loc
+ret 88
+end
+transfer sub loc pos false
+if eq i 0
+if ne n 2097152
+ret 89
+end
+transfer n graphics
+if graphics
+ret 0
+end
+else
+fd = add 29 i
+if ge i 4
+fd = add 36 i
+end
+k = n
+if eq i 3
+if ne n 278064920
+ret 90
+end
+k = 68632
+end
+slot fd k
+transfer k true
+transfer sub n k false
+end
+pos = add loc n
+end
+note The final slot ends before the EFI file's page padding.
+transfer rem sub 4096 rem pos 4096 4096 false
+slot 91 135168
+transfer 135168 true
+p = 0
+while lt p 135169 bound 135169
+r = read 0 chunk p sub 135169 p
+if lt r 0
+ret 91
+end
+if eq r 0
+break
+end
+p = add p ulong r
+end
+if or lt p 32 gt p 135168
+ret 92
+end
+slot 90 p
+emit p
+ret 0
+end
