@@ -1,0 +1,158 @@
+note Click-through droid indicators. Keep the center clear for the real control and the person's cursor.
+global vr_ui ulong 64
+text vr_arrow "cursorarrow"
+text vr_origin "setFrameOrigin:"
+text vr_png "droid.png"
+fn vr_palette to void
+token 36 0x479bff 100
+token 37 0x25d9ad 100
+token 38 0xffb542 100
+token 39 0xcf92ff 100
+token 40 0x090e21 76
+token 41 0xffffff 80
+end
+fn vr_hide b ulong to void
+p = div b 4
+if ne get vr_ui p 0
+set1 get vr_ui p sl_hide 0
+put vr_ui add p 8 0
+end
+end
+fn vr_create b ulong to bool
+idx = div b 64
+p = div b 4
+if ne get vr_ui p 0
+ret true
+end
+vr_palette
+w = window 0 0 400 250 128 true
+if eq w 0
+ret false
+end
+put vr_ui p w
+set1 w sl_opaque 0
+set1 w sl_bg send0 cls ns_color sl_clear
+set1 w sl_movable 0
+set1 w sl_ignore 1
+set1 w sl_level 3
+set1 w sl_float 1
+set1 w sl_deact 0
+set1 w sl_collection 257
+cv = send0 w sl_view
+ink = add 36 idx
+for j ulong 2
+outline = box cv 0 0 8 8
+set1 outline sl_wants 1
+put vr_ui add p add j 1 outline
+lay = send0 outline sl_layer
+setreal lay sl_stroke 3.0f64
+set1 lay sl_bordercolor get shade ink
+if eq j 0
+setreal lay sl_stroke 5.0f64
+set1 lay sl_bordercolor get shade 40
+end
+end
+labelid = box cv 0 0 83 54
+put vr_ui add p 3 labelid
+under = glyph labelid ns vr_arrow 0 21 33 0
+icon = glyph labelid ns vr_arrow 2 24 29 ink
+badge = box labelid 20 0 58 25
+panel_bg badge 40 ink 12
+dot = send0 cls ns_imgview sl_new
+v = child badge dot 2 0 24 24
+drop_obj dot
+set1 v sl_imgscale 3
+put vr_ui add p 4 v
+caption = heading badge mx_tag add idx 1 25 3 32 18
+set1 caption sl_align 1
+font_color caption 12 2 6
+ret true
+end
+fn vr_lighting b ulong phaseid ulong to void
+p = div b 4
+kind = add div b 64 4
+if eq kind 4
+kind = 1
+end
+idx = add mul kind 16 phaseid
+if ne get vr_ui add p 7 add idx 1
+if eq get vi_image idx 0
+put vi_image idx vi_surface kind phaseid
+end
+set1 get vr_ui add p 4 sl_setimage get vi_image idx
+put vr_ui add p 7 add idx 1
+end
+end
+fn vr_step b ulong now ulong motion bool to void
+p = div b 4
+stamp = get vr_ui add p 8
+if eq stamp 0
+ret
+end
+shift = 0.0f64
+phaseid = ulong 4
+if motion
+phaseid = ulong add 6.0f32 mul 5.5f32 fast_sin mul f32 rem now 3800 0.0016534698f32
+elapsed = sub now stamp
+if lt elapsed 260
+u = sub 1.0f64 div f64 elapsed 260.0f64
+shift = mul 14.0f64 mul u mul u u
+end
+end
+r = new uchar 128 0
+be64 r 0 get vr_ui add p 3
+be64 r 8 sel vr_origin
+be64 r 64 bitcast ulong add shift f64 get vr_ui add p 5
+be64 r 72 bitcast ulong sub f64 get vr_ui add p 6 shift
+ok = libcall get rt 2 r 0 128
+vr_lighting b phaseid
+end
+fn vr_position b ulong x f64 y f64 width f64 height f64 to bool
+if not vr_create b
+ret false
+end
+p = div b 4
+rw = add ulong width 10
+rh = add ulong height 10
+if or gt rw 336 gt rh 132
+rw = 50
+rh = 50
+end
+if lt rw 34
+rw = 34
+end
+if lt rh 30
+rh = 30
+end
+radius = ulong 11
+if and ge rw rh lt sub rw rh 6
+radius = div rh 2
+end
+x0 = sub 200 div rw 2
+y0 = sub 140 div rh 2
+for j ulong 2
+viewid = get vr_ui add p add j 1
+margin = sub 1 j
+frame viewid sub x0 margin sub y0 margin add rw mul margin 2 add rh mul margin 2
+setreal send0 viewid sl_layer sl_corner f64 add radius margin
+end
+put vr_ui add p 5 add 193 div rw 6
+put vr_ui add p 6 sub y0 47
+if eq get vr_ui add p 8 0
+put vr_ui add p 8 clockms
+vr_step b clockms and eq get vi_view 49 0 eq and send0 get am_session 2 vi_reduce 1 0
+end
+w = get vr_ui p
+ic_at w sub x 200.0f64 sub y 140.0f64
+if not vd_permission
+ret false
+end
+if eq get av 0 1
+if eq and send0 vd_get b 1 ax_isactive 1 0
+set1 w sl_hide 0
+else
+cmd0 w sl_order
+end
+end
+ret true
+end

@@ -1,0 +1,814 @@
+note AienOS Voice. An accessory entry point into the Mac host. No guest, Dock tile or activation.
+note av slots 0 mode, 1 panel, 2 input, 3 reply, 4 heading, 5 body, 6 transcript, 7 orb,
+note 8 mic, 9 meter, 10 mic button, 11 deadline, 12 collapsed, 13 pending, 14 menu, 15 last UI state.
+global av ulong 96
+text av_id "com.aienos.voice"
+text av_assets "/Applications/AienOS.app/Contents/Resources"
+text av_label "AienOS Voice"
+text av_talk "Talk or type"
+text av_during "Listening…"
+text av_decoding "Transcribing…"
+text av_speaking "Speaking…"
+text av_busy "Thinking…"
+text av_mic "mic.fill"
+text av_wave "waveform"
+text av_stop "stop.fill"
+text av_more "ellipsis"
+text av_x "xmark"
+text av_expand_label "Show Talk or type"
+text av_min_label "Collapse to the AienOS mark"
+text av_mic_label "Start listening on this Mac"
+text av_mute_label "Turn off the microphone"
+text av_stop_label "Stop everything and mute"
+text av_menu_label "Voice, computer control and privacy"
+text av_guide_on "Guide only"
+text av_guide_off "Allow actions again"
+text av_guided "I can point and explain. Opening apps, pressing controls and editing are paused."
+text av_acting "You can ask for actions again. Text edits still need your review."
+text av_textview "NSTextView"
+text av_readview "scrollableTextView"
+text av_document "documentView"
+text av_read "string"
+text av_str "setString:"
+text av_autohide "setAutohidesScrollers:"
+text av_toprange "scrollRangeToVisible:"
+text av_size "setContentSize:"
+text av_reply_long "voice-long.png"
+text av_example "Try “open Calculator and calculate twelve plus three”. Each press is checked against the display before I continue. To work in a document, select an insertion point and ask me to type a sentence. Review the text here and choose Apply."
+text av_reply_label "Dismiss this reply"
+text av_grant_label "Allow computer control…"
+text av_grant_title "Computer control"
+text av_grant_body "Enable AienOS Voice in Privacy & Security → Accessibility, then repeat your request."
+text av_grant_ok "Accessibility is available. Try “show me the search button” in the app you’re using."
+text av_what "What can I say?"
+text av_share "Share one window for visual guidance…"
+text av_unshare "Stop sharing"
+text av_unmute "Speak replies"
+text av_quiet "Silence replies"
+text av_close "Quit AienOS Voice"
+text av_sleep "Go private"
+text av_wake "Leave private mode"
+text av_corner "Move to bottom"
+text av_top "Move to top"
+text av_hint "Try “open Calculator”, “point to seven”, or “type hello” in a TextEdit document."
+text av_private "Private • microphone and sharing off"
+text av_glass "NSVisualEffectView"
+text av_state "setState:"
+text av_material "setMaterial:"
+text av_mode "setBlendingMode:"
+text av_circ "setContinuousCornerRadius:"
+text av_transparent "setDrawsBackground:"
+text av_access "setAccessibilityTitle:"
+text av_off "setIgnoresMouseEvents:"
+text av_picture "AIEN_VOICE_SNAPSHOT"
+text av_pill_png "voice.png"
+text av_reply_png "reply.png"
+text av_mini_png "compact.png"
+text av_attach "addChildWindow:ordered:"
+text av_detach "removeChildWindow:"
+text av_float "setCanHide:"
+text av_panelclass "AienOSVoiceInputPanel"
+text av_later "Cancel"
+text av_accept "Apply"
+text av_preview "Review before applying"
+text av_follow "Keep working in your app. I’ll use the highlighted control."
+text av_current "localizedName"
+text av_typing "setSendsActionOnEndEditing:"
+text av_cell "cell"
+text av_placeholder "setPlaceholderAttributedString:"
+text av_style "NSMutableDictionary"
+text av_setstyle "initWithString:attributes:"
+text av_styled "NSAttributedString"
+text av_fontkey "NSFontAttributeName"
+text av_inkkey "NSForegroundColorAttributeName"
+text av_probe "AIEN_VOICE_PROBE"
+text av_readout "Local speech models loaded.\n"
+text av_bootok "Signed AienOS Voice started muted. No window share, listening request or foreground activation.\n"
+text av_bootbad "Voice startup preflight failed.\n"
+text av_keyhelp "Voice input is off. Use the mic to listen, or press Return to send text."
+fn av_save_host key view uchar * value ulong to void
+if eq get av 0 0
+save_yes key value
+end
+end
+fn av_resources to void
+if not ns_same send0 send0 cls ns_bundle sl_bundle obs_id ns av_id
+ret
+end
+put av 0 1
+homepath = mcall osfn hd_home 0 0 0 0
+p = keep am_concat homepath ns av_assets
+drop_obj get rt 15
+put rt 15 p
+end
+fn av_inputclass to ulong
+namebuf = new uchar 64 0
+for j ulong len av_panelclass bound 64
+put namebuf j get av_panelclass j
+end
+cl = mcall get rt 3 cls ns_panel ulong libptr namebuf 0 64 0 0
+if eq cl 0
+ret cls av_panelclass
+end
+old = get rt 16
+put rt 16 cl
+ok = method hc_can ulong libfn int 8 hg_ans
+put rt 16 old
+if not ok
+ret 0
+end
+rc = mcall get rt 4 cl 0 0 0
+ret cl
+end
+fn av_window width ulong height ulong to ulong
+if eq width 408
+put av 48 av_inputclass
+end
+w = window 0 0 width height 128 true
+put av 48 0
+set1 w sl_title ns av_label
+set1 w sl_opaque 0
+set1 w sl_bg send0 cls ns_color sl_clear
+set1 w sl_level 3
+set1 w sl_deact 0
+set1 w sl_collection 257
+set1 w sl_float 1
+set1 w sl_shadow 1
+set1 w ic_only 1
+set1 w av_float 0
+ret w
+end
+fn av_surface w ulong width ulong height ulong radius ulong to ulong
+base = send0 w sl_view
+glass = send0 cls av_glass sl_new
+g = child base glass 0 0 width height
+if eq width 394
+put av 56 glass
+end
+set1 glass av_material 13
+set1 glass av_mode 0
+set1 glass av_state 1
+set1 glass sl_wants 1
+lay = send0 glass sl_layer
+setreal lay sl_corner f64 radius
+set1 lay sl_mask 1
+drop_obj glass
+tray = box base 0 0 width height
+panel_bg tray 32 33 radius
+ret tray
+end
+fn av_icon parent ulong nameid ulong x ulong tagid ulong tip ulong to ulong
+iconid = glyph parent nameid add x 10 18 18 2
+btn = button parent tagid x 6 38 42
+hint btn tip
+ret iconid
+end
+fn av_placeholder_text prompt ulong to void
+labelid = get av 2
+ink = am_sym av_inkkey
+fontkey = am_sym av_fontkey
+if or eq ink 0 eq fontkey 0
+set1 labelid sl_placeholder prompt
+ret
+end
+attrs = send0 cls av_style sl_new
+rc = send2 attrs sl_strset get palette 34 ink
+fontid = typeface 16 1
+if ne fontid 0
+ok = send2 attrs sl_strset fontid fontkey
+end
+value = send2 send0 cls av_styled sl_alloc av_setstyle prompt attrs
+set1 labelid av_placeholder value
+drop_obj value
+drop_obj attrs
+end
+fn av_bar to void
+token 32 0x0e101b 82
+token 33 0xffffff 23
+token 34 0xcbd2e1 100
+w = av_window 408 54
+put av 1 w
+tray = av_surface w 408 54 27
+base = vi_ball tray 0 0 4 0 52
+logo = picture base resource mark_dark 12 13 28 28
+hint button tray 101 4 4 48 46 ns av_min_label
+fieldid = send0 cls ns_text sl_new
+set1 fieldid sl_bezel 0
+set1 fieldid sl_border 0
+set1 fieldid sl_drawbg 0
+set1 fieldid sl_single 1
+set1 fieldid sl_focus 1
+set1 fieldid sl_editable 1
+set1 fieldid sl_selectable 1
+set1 fieldid sl_target get rt 17
+set1 fieldid sl_action sel sl_controller
+set1 fieldid sl_settag 100
+set1 fieldid sl_delegate get rt 17
+set1 send0 fieldid av_cell av_typing 0
+set1 fieldid sl_access ns av_talk
+font_color fieldid 16 1 2
+put av 2 child tray fieldid 55 13 224 26
+av_placeholder_text ns av_talk
+drop_obj fieldid
+micid = vi_ball tray 1 1 280 4 44
+put av 8 glyph micid ns av_mic 12 13 20 6
+put av 9 box micid 9 7 26 32
+for i ulong 5
+v = box get av 9 add 2 mul i 5 13 3 6
+put av add 32 i v
+panel_bg v 6 0 2
+end
+set1 get av 9 sl_hidden 1
+put av 10 button tray 103 283 6 38 42
+hint get av 10 ns av_mic_label
+stopid = vi_ball tray 2 2 321 4 44
+s = box stopid 16 17 12 12
+panel_bg s 0 0 3
+hint button tray 104 321 6 40 42 ns av_stop_label
+moreid = vi_ball tray 3 3 362 4 44
+dots = glyph moreid ns av_more 13 14 18 2
+hint button tray 105 362 6 42 42 ns av_menu_label
+mini = av_window 54 54
+put av 7 mini
+m = av_surface mini 54 54 27
+orb = vi_ball m 4 0 0 0 54
+l = picture orb resource mark_dark 12 13 30 30
+put av 16 box m 38 6 10 10
+panel_bg get av 16 7 1 5
+set1 get av 16 sl_hidden 1
+hint button m 102 0 0 54 54 ns av_expand_label
+end
+fn av_chip tray ulong nameid ulong x ulong tagid ulong bg ulong fg ulong to void
+v = box tray x 12 84 29
+panel_bg v bg 0 14
+l = heading v nameid 2 5 80 20
+font_color l 13 2 fg
+set1 l sl_align 1
+hint button tray tagid x 12 84 29 nameid
+end
+fn av_card to void
+w = av_window 394 136
+put av 3 w
+tray = av_surface w 394 136 22
+put av 55 tray
+set1 w sl_movable 0
+put av 4 heading tray ns blank 17 102 330 21
+font_color get av 4 13 2 4
+scrollid = send0 cls av_textview av_readview
+put av 54 child tray scrollid 14 45 365 55
+set1 scrollid av_autohide 1
+set1 scrollid sl_drawbg 0
+bodyid = send0 scrollid av_document
+put av 5 bodyid
+set1 bodyid sl_editable 0
+set1 bodyid sl_selectable 0
+set1 bodyid sl_drawbg 0
+font_color bodyid 13 0 2
+put av 6 heading tray ns blank 17 14 359 23
+font_color get av 6 13 1 3
+xid = glyph tray ns av_x 358 105 13 3
+put av 57 xid
+put av 58 button tray 106 346 90 38 42
+hint get av 58 ns av_reply_label
+put av 17 box tray 0 0 394 46
+av_chip get av 17 ns av_later 195 106 13 2
+av_chip get av 17 ns av_accept 288 107 4 0
+set1 get av 17 sl_hidden 1
+end
+fn av_resize bodyid ulong to void
+extra = ulong 0
+if gt send0 bodyid sl_length 96
+extra = 82
+end
+if gt send0 bodyid sl_length 300
+extra = 168
+end
+if eq extra get av 53
+ret
+end
+r = new uchar 128 0
+put av 53 extra
+h = add 136 extra
+be64 r 0 get av 3
+be64 r 8 sel av_size
+be64 r 64 bitcast ulong 394.0f64
+be64 r 72 bitcast ulong f64 h
+rc = libcall get rt 2 r 0 128
+frame get av 55 0 0 394 h
+frame get av 56 0 0 394 h
+frame get av 4 17 add 102 extra 330 21
+frame get av 57 358 add 105 extra 13 13
+frame get av 58 346 add 90 extra 38 42
+frame get av 54 14 45 365 add 55 extra
+end
+fn av_anchor w ulong width f64 to void
+r = new uchar 128 0
+screens = send0 cls mx_disp mx_screens
+if eq send0 screens obs_count 0
+ret
+end
+if not mx_read send1 screens obs_index 0 sel ic_vis r
+ret
+end
+x = add bitcast f64 le64 r 64 div sub bitcast f64 le64 r 80 width 2.0f64
+y = add bitcast f64 le64 r 72 20.0f64
+if eq get av 18 0
+y = sub add bitcast f64 le64 r 72 bitcast f64 le64 r 88 70.0f64
+end
+ic_at w x y
+end
+fn av_position_reply to void
+r = new uchar 128 0
+w = get av 1
+if ne get av 12 0
+w = get av 7
+end
+if not mx_read w sel mx_window r
+ret
+end
+x = add bitcast f64 le64 r 64 div sub bitcast f64 le64 r 80 394.0f64 2.0f64
+y = sub bitcast f64 le64 r 72 f64 add 144 get av 53
+if ne get av 18 0
+y = add bitcast f64 le64 r 72 62.0f64
+end
+ic_at get av 3 x y
+if ne get av 19 w
+if ne get av 19 0
+set1 get av 19 av_detach get av 3
+end
+ok = send2 w av_attach get av 3 1
+put av 19 w
+end
+end
+fn av_expand to void
+put av 12 0
+set1 get av 7 sl_hide 0
+cmd0 get av 1 sl_order
+if ne get av 11 0
+av_position_reply
+cmd0 get av 3 sl_order
+end
+end
+fn av_reply a ulong b ulong to void
+if eq get av 3 0
+ret
+end
+if and ne get av 20 0 eq get av 49 0
+vd_close_card
+end
+set1 get av 4 sl_setbody a
+av_resize b
+set1 get av 5 av_str b
+font_color get av 5 13 0 2
+ok = send2 get av 5 av_toprange 0 0
+set1 get av 17 sl_hidden xor get av 13 1
+set1 get av 6 sl_hidden get av 13
+set1 get av 6 sl_setbody ns blank
+if and ne get ui 42 0 eq get cfg 14 0
+set1 get av 6 sl_setbody get ui 42
+end
+put av 11 add clockms 12000
+if ne get av 53 0
+put av 11 add clockms 42000
+end
+if ne get av 13 0
+put av 11 add clockms 30000
+end
+if eq get av 0 2
+ret
+end
+av_position_reply
+cmd0 get av 3 sl_order
+end
+fn av_cancel to void
+if ne get av 20 0
+vd_discard sub get av 20 1
+end
+vd_close_card
+end
+fn av_stop_all to void
+am_stop
+end
+fn av_menu to void
+if ne get av 14 0
+ret
+end
+put av 14 1
+men = send0 cls ns_menu sl_new
+ic_push men ns av_what 108
+ic_sep men
+if eq get cfg 14 0
+ic_item men eq get cfg 2 0 ns av_mic_label ns av_mute_label 103
+ic_item men eq get vs 0 0 ns vs_hold ns vs_off 117
+ic_push men ns vs_button 118
+ic_item men eq get cfg 4 0 ns av_unmute ns av_quiet 5
+ic_sep men
+ic_push men ns av_grant_label 109
+ic_item men eq get av 60 0 ns av_guide_on ns av_guide_off 119
+ic_item men eq get av 24 0 ns vd_revoke ns vd_resume 115
+if vd_pending
+ic_push men ns vd_reviewed 116
+end
+for j ulong 4
+if eq vd_get mul j 64 0 VD_APPROVE
+ic_push men am_concat ns vd_reviewnow am_concat ns vd_prefix vd_name mul j 64 add 120 j
+end
+if eq get vf_row mul j 16 3
+ic_push men am_concat ns vf_open mx_tag add j 1 add 124 j
+end
+if ve_has_draft j
+ic_push men am_concat ns ve_recover mx_tag add j 1 add 128 j
+end
+end
+ic_item men eq get cfg 3 0 ns av_share ns av_unshare 110
+ic_sep men
+end
+ic_item men eq get cfg 14 0 ns av_sleep ns av_wake 111
+ic_item men eq get av 18 0 ns av_corner ns av_top 112
+ic_item men eq get vi_view 49 0 ns vi_pause ns vi_play 114
+ic_push men ns av_min_label 101
+ic_sep men
+ic_push men ns av_close 113
+r = new uchar 128 0
+be64 r 0 men
+be64 r 8 sel ic_pop
+be64 r 24 send0 get av 1 sl_view
+be64 r 64 bitcast ulong 362.0f64
+be64 r 72 bitcast ulong 2.0f64
+ok = libcall get rt 2 r 0 128
+drop_obj men
+put av 14 0
+end
+fn av_action tagid ulong to bool
+if eq tagid 100
+obj = keep send0 get av 2 sl_body
+set1 get av 2 sl_setbody ns blank
+set1 get av 1 sl_first 0
+if ne and send0 get av 1 sl_key 1 0
+set1 get av 1 sl_hide 0
+cmd0 get av 1 sl_order
+end
+submit_turn obj false
+drop_obj obj
+ret true
+end
+if eq tagid 101
+put av 12 1
+set1 get av 1 sl_hide 0
+cmd0 get av 7 sl_order
+if ne get av 11 0
+av_position_reply
+cmd0 get av 3 sl_order
+end
+ret true
+end
+if eq tagid 102
+av_expand
+ret true
+end
+if eq tagid 103
+vs_toggle_mic
+ret true
+end
+if eq tagid 104
+av_stop_all
+ret true
+end
+if eq tagid 105
+av_menu
+ret true
+end
+if eq tagid 106
+av_cancel
+ret true
+end
+if eq tagid 107
+if ne get av 20 0
+b = sub get av 20 1
+approved = and eq get av 50 vd_get b 19 ns_same send0 get av 5 av_read vd_get b 5
+vd_close_card
+if and approved eq vd_get b 0 VD_APPROVE
+if eq vd_get b 18 IX_PRESS
+vb_apply b
+else
+ve_commit b
+end
+else
+vd_fail b ns vd_changing
+end
+end
+ret true
+end
+if and ge tagid 120 lt tagid 124
+b = mul sub tagid 120 64
+if eq vd_get b 0 VD_APPROVE
+ve_show b
+end
+ret true
+end
+if and ge tagid 124 lt tagid 128
+vf_answer sub tagid 124 false
+ret true
+end
+if and ge tagid 128 lt tagid 132
+ve_recover_draft sub tagid 128
+ret true
+end
+if eq tagid 108
+am_prompt 0
+say_ui ns av_what ns av_hint
+ret true
+end
+if eq tagid 109
+if ax_trust true
+say_ui ns av_grant_title ns av_grant_ok
+else
+vs_settings_open vs_settings
+say_ui ns av_grant_title ns av_grant_body
+end
+ret true
+end
+if eq tagid 110
+if eq get cfg 3 0
+obs_pick false
+else
+am_clear_target
+say_ui ns obs_released ns obs_released_body
+end
+ret true
+end
+if eq tagid 111
+av_cancel
+set1 get av 2 sl_setbody ns blank
+am_action 8
+ret true
+end
+if eq tagid 112
+put av 18 xor get av 18 1
+av_anchor get av 1 408.0f64
+av_anchor get av 7 54.0f64
+if ne get av 11 0
+av_position_reply
+end
+ret true
+end
+if eq tagid 113
+set1 get rt 14 sl_exit 0
+ret true
+end
+if eq tagid 114
+put vi_view 49 xor 1 get vi_view 49
+ret true
+end
+if eq tagid 115
+am_cancel_request
+vs_unbind
+vd_halt
+put av 24 xor 1 get av 24
+if ne get av 24 0
+am_clear_target
+say_ui ns av_grant_title ns vd_pausemsg
+else
+if vd_ax
+say_ui ns av_grant_title ns av_grant_ok
+else
+say_ui ns av_grant_title ns vd_grant
+end
+end
+ret true
+end
+if eq tagid 116
+vd_clear_review
+ret true
+end
+if eq tagid 117
+vs_toggle_hold
+ret true
+end
+if eq tagid 118
+vs_settings_open vs_pref
+ret true
+end
+if eq tagid 119
+am_cancel_request
+vs_unbind
+vd_halt
+put av 60 xor 1 get av 60
+am_prompt 0
+if ne get av 60 0
+say_ui ns av_guide_on ns av_guided
+else
+say_ui ns av_grant_title ns av_acting
+end
+ret true
+end
+ret false
+end
+fn av_turn obj ulong n ulong byvoice bool to void
+if ne get cfg 14 0
+say_ui ns am_closed ns am_away
+ret
+end
+am_cancel_request
+put av 51 0
+app = vd_front
+if not byvoice
+vs_unbind
+reset_endpoint
+else
+put av 51 1
+app = get vs 4
+end
+am_prompt obj
+if va_command_line obj n byvoice true app
+ret
+end
+vd_close_card
+kind = mn_route n clockms byvoice
+if or eq kind MS_INSERT or eq kind MS_ACTION or eq kind MS_PASTE eq kind MS_POINTER
+say_ui ns vd_helpname ns vd_confused
+ret
+end
+if ne kind MS_NONE
+put am_session 11 kind
+am_route obj kind byvoice
+end
+end
+fn av_tick to void
+vi_tick
+vs_permission_tick
+vs_keyboard
+vs_partial
+vq_tick
+vg_pulse
+av_activity
+if ne get av 61 0
+av_smoke
+end
+end
+fn av_activity to void
+if and ne get av 11 0 ge clockms get av 11
+av_cancel
+end
+if and ne get av 11 0 ne get av 13 0
+set1 get av 17 sl_hidden 0
+end
+state = ulong 1
+prompt = ns av_talk
+if eq get cfg 2 1
+state = 2
+prompt = ns av_during
+end
+if ne get cfg 13 0
+state = 3
+prompt = ns av_busy
+end
+if ne get cfg 6 0
+state = 4
+prompt = ns av_speaking
+end
+if eq get voicejobs 0 1
+state = 5
+prompt = ns av_decoding
+end
+if ne get vs 8 0
+state = 7
+prompt = ns vs_release
+end
+if and ne get vs 7 0 ne get cfg 7 0
+state = 8
+prompt = get vs 7
+end
+if eq get cfg 5 1
+state = 9
+prompt = ns vs_wait
+end
+if ne get cfg 14 0
+state = 6
+prompt = ns av_private
+end
+keyid = add state mul get cfg 2 10
+if ne keyid get av 15
+put av 15 keyid
+av_placeholder_text prompt
+listening = ulong 0
+if eq get cfg 2 1
+listening = 1
+end
+set1 get av 8 sl_hidden listening
+set1 get av 9 sl_hidden xor 1 listening
+set1 get av 16 sl_hidden xor 1 listening
+hint get av 10 ns av_mic_label
+if eq get cfg 2 1
+hint get av 10 ns av_mute_label
+end
+end
+if eq get cfg 2 1
+for i ulong 5
+v = get av add 32 i
+h = add 4 div mul get meter add 11 i 5 9
+if eq get vi_view 55 0
+h = add 6 mul 5 rem i 2
+if eq i 2
+h = 18
+end
+end
+frame v add 2 mul 5 i div sub 32 h 2 3 h
+end
+end
+end
+fn av_smoke to void
+if gt sub clockms get av 61 10000
+sayline av_bootbad
+exit 79
+end
+if or eq get cfg 5 1 lt sub clockms get av 61 600
+ret
+end
+if or ne get cfg 5 0 ne acquire 8 1
+exit 80
+end
+if or or ne get cfg 2 0 ne get cfg 3 0 or ne get stages 0 0 ne get vs 15 0
+exit 81
+end
+if or ne get vs 0 0 ne get am_session 9 0
+exit 82
+end
+if or eq and send0 get av 1 hc_can 1 0 ne and send0 get av 1 sl_key 1 0
+exit 83
+end
+if or gt vs_device_status 3 eq get vs 14 0
+exit 84
+end
+sayline av_readout
+sayline av_bootok
+exit 0
+end
+fn av_edit_menu to void
+bar = send0 cls ns_menu sl_new
+base = am_menu bar ns av_label
+am_item base ns av_close sel sl_exit ns am_keyq 0
+ed = am_menu bar ns am_edit_menu
+am_item ed ns am_cut_label sel am_cut ns am_keyx 0
+am_item ed ns am_copy_label sel am_copy ns am_keyc 0
+am_item ed ns am_paste_label sel am_paste ns am_keyv 0
+am_item ed ns am_all_label sel am_all ns am_keya 0
+set1 get rt 14 sl_menu bar
+drop_obj bar
+end
+fn av_start to int
+set1 get rt 14 sl_delegate get rt 17
+set1 get rt 14 sl_policy 1
+av_edit_menu
+am_accessories
+select_theme 0
+put cfg 4 1
+av_bar
+av_card
+av_anchor get av 1 408.0f64
+av_anchor get av 7 54.0f64
+if envset av_picture
+put av 0 2
+cmd0 get rt 14 sl_finish
+av_tick
+say_ui ns av_grant_title ns av_grant_ok
+if not write_snapshot send0 get av 1 sl_view ns av_pill_png 408 54
+ret 73
+end
+if not write_snapshot send0 get av 3 sl_view ns av_reply_png 394 136
+ret 74
+end
+if not write_snapshot send0 get av 7 sl_view ns av_mini_png 54 54
+ret 75
+end
+am_prompt ns av_what
+say_ui ns av_label ns av_example
+if not write_snapshot send0 get av 3 sl_view ns av_reply_long 394 add 136 get av 53
+ret 78
+end
+if not vr_position 0 240.0f64 220.0f64 110.0f64 32.0f64
+ret 76
+end
+vr_step 0 clockms false
+if not write_snapshot send0 get vr_ui 0 sl_view ns vr_png 400 250
+ret 77
+end
+ret 0
+end
+neural_boot
+put am_session 4 am_interval
+if eq get am_session 4 0
+ret 91
+end
+cmd0 get rt 14 sl_finish
+if envset av_probe
+put av 0 2
+put av 61 clockms
+else
+av_expand
+end
+vd_start
+cmd0 get rt 14 sl_run
+am_end
+ret 0
+end

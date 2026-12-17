@@ -1,0 +1,619 @@
+om2
+note English desktop requests. The command is a span in the original UTF-8 transcript.
+note result kind, actor, start, end, corrections, direction, explicit actor, final.
+note No effect is authorized by parsing. Only the scene may grant the resulting proposal.
+const DC_UNHANDLED ulong 0
+const DC_BAD ulong 51
+const DC_STOP ulong 52
+const DC_HELP ulong 53
+const DC_MUTE ulong 54
+const DC_PRIVATE ulong 55
+const DC_REVIEW ulong 56
+const DC_TELL ulong 57
+const DC_PICK ulong 58
+const DC_DROP ulong 59
+const DC_CALC ulong 60
+text dc_call "hey|hi|okay|ok|please|aien|aienos|aiden|ian|kindly|just|um|uh"
+text dc_can "can|could|will|would"
+text dc_you "you"
+text dc_droid "agent|droid|robot|android"
+text dc_stopname "droids|drawing|draw|troy|droit"
+text dc_digits "0|1|2|3|4|5|6|7|8|9"
+text dc_zero "0"
+text dc_one "one|1|first"
+text dc_two "two|2|second|too"
+text dc_three "three|3|third"
+text dc_four "four|4|fourth"
+text dc_change "actually|instead|rather"
+text dc_safety "dont|don|never|not|cannot|cant|no"
+text dc_end "stop|cancel|abort"
+text dc_every "now|all|everything|please|that|it|listening|talking"
+text dc_mute "mute|silence"
+text dc_click "press|click|tap|activate"
+text dc_point "point|locate|highlight|show|find|where|circle|indicate"
+text dc_omit "the|to|at|me|is|where|a|an|can|i|do|on|how|this|for"
+text dc_by "button|control|please|key"
+text dc_insert "type|insert|write|dictate"
+text dc_append "append"
+text dc_prepend "prepend"
+text dc_launch "open|launch|switch"
+text dc_app "app|application"
+text dc_undo "undo|revert"
+text dc_scroll "scroll"
+text dc_zoom "zoom"
+text dc_inout "in|out"
+text dc_page "page"
+text dc_next "next"
+text dc_prev "previous|back"
+text dc_up "up|back"
+text dc_down "down|forward"
+text dc_explain "explain|why|how"
+text dc_did "did|that|it|last|action|change|you|do"
+text dc_read "read|inspect|describe"
+text dc_analyze "summarize|summarise|rewrite|explain|shorten|translate|review|compare"
+text dc_chosen "selected|selection|this|highlighted"
+text dc_help "help|commands"
+text dc_priv "private|privacy"
+text dc_confirm "yes|confirm|apply"
+text dc_pick "share"
+text dc_window "window|screen|sharing"
+text dc_the "the|a|my"
+text dc_calc "calculator"
+text dc_solve "calculate|compute"
+text dc_add "plus|add"
+text dc_minus "minus|subtract"
+text dc_multiply "x|times|multiply"
+text dc_divide "divide|divided|over"
+text dc_byword "by"
+text dc_andword "and|then"
+text dc_numbers "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty"
+text dc_go "go"
+text dc_please "please"
+text dc_that "that|this|it|change|edit|last|please"
+text dc_then "then|and"
+text dc_say "say"
+text dc_mic "mic|microphone|voice"
+fn dc_alnum ch uchar to bool
+ret or or ge ch 128 and ge ch 48 le ch 57 and ge or ch 32 97 le or ch 32 122
+end
+fn dc_tokenize linebuf view uchar * n ulong words edit ulong 194 to bool
+if or gt n len linebuf or eq n 0 gt n 760
+ret false
+end
+used = ulong 0
+pos = ulong 0
+while lt pos n bound 768
+if dc_alnum get linebuf pos
+if ge used 96
+ret false
+end
+put words add used 1 pos
+while lt pos n bound 768
+if not dc_alnum get linebuf pos
+break
+end
+pos = add pos 1
+end
+put words add 97 used pos
+used = add used 1
+else
+if lt get linebuf pos 32
+ret false
+end
+pos = add pos 1
+end
+end
+put words 0 used
+ret gt used 0
+end
+fn dc_is linebuf view uchar * words view ulong 194 idx ulong phrase view uchar * to bool
+if ge idx get words 0
+ret false
+end
+a = get words add idx 1
+n = sub get words add idx 97 a
+pos = ulong 0
+while lt pos len phrase bound 160
+start = pos
+ok = true
+while lt pos len phrase bound 160
+if eq get phrase pos 124
+break
+end
+k = sub pos start
+if ge k n
+ok = false
+else
+ch = get linebuf add a k
+if and ge ch 65 le ch 90
+ch = add ch 32
+end
+if ne ch get phrase pos
+ok = false
+end
+end
+pos = add pos 1
+end
+if and ok eq n sub pos start
+ret true
+end
+pos = add pos 1
+end
+ret false
+end
+fn dc_actor s view uchar * t view ulong 194 i ulong to ulong
+if dc_is s t i dc_one
+ret 1
+end
+if dc_is s t i dc_two
+ret 2
+end
+if dc_is s t i dc_three
+ret 3
+end
+if dc_is s t i dc_four
+ret 4
+end
+ret 0
+end
+fn dc_verb s view uchar * t view ulong 194 i ulong to ulong
+if dc_is s t i dc_point
+ret IX_POINT
+end
+if dc_is s t i dc_click
+ret IX_PRESS
+end
+if dc_is s t i dc_insert
+ret IX_INSERT
+end
+if dc_is s t i dc_append
+ret IX_APPEND
+end
+if dc_is s t i dc_prepend
+ret IX_PREPEND
+end
+if dc_is s t i dc_launch
+ret IX_OPEN
+end
+if dc_is s t i dc_scroll
+ret IX_SCROLL
+end
+if dc_is s t i dc_undo
+ret IX_UNDO
+end
+if dc_is s t i dc_end
+ret DC_STOP
+end
+if dc_is s t i dc_mute
+ret DC_MUTE
+end
+if dc_is s t i dc_help
+ret DC_HELP
+end
+if dc_is s t i dc_confirm
+ret DC_REVIEW
+end
+if dc_is s t i dc_priv
+ret DC_PRIVATE
+end
+if and dc_is s t i dc_go dc_is s t add i 1 dc_priv
+ret DC_PRIVATE
+end
+if and dc_is s t i dc_explain dc_is s t add i 1 dc_did
+ret IX_EXPLAIN
+end
+if dc_is s t i dc_read
+ret IX_INSPECT
+end
+if dc_is s t i dc_pick
+ret DC_PICK
+end
+if dc_is s t i dc_say
+ret DC_TELL
+end
+ret DC_UNHANDLED
+end
+fn dc_integer s view uchar * t view ulong 194 i ulong to ulong
+a = get t add i 1
+z = get t add i 97
+if and lt get s a 58 ge get s a 48
+if gt sub z a 3
+ret 1000
+end
+v = ulong 0
+for j ulong sub z a bound 3
+c = get s add a j
+if or lt c 48 gt c 57
+ret 1000
+end
+v = add mul v 10 sub ulong c 48
+end
+ret v
+end
+start = ulong 0
+for digit ulong 21
+pos = start
+matchword = true
+while lt pos len dc_numbers bound 160
+ch = get dc_numbers pos
+if eq ch 32
+break
+end
+probeidx = add a sub pos start
+if ge probeidx z
+matchword = false
+else
+if ne or get s probeidx 32 ch
+matchword = false
+end
+end
+pos = add pos 1
+end
+if and matchword eq sub pos start sub z a
+ret digit
+end
+start = add pos 1
+end
+ret 1000
+end
+fn dc_arithmetic s view uchar * t view ulong 194 i ulong to ulong
+count = get t 0
+if eq add i 2 count
+a = get t add i 97
+z = get t add i 2
+op = ulong 0
+for j ulong sub z a bound 768
+ch = get s add a j
+if eq ch 32
+continue
+end
+if ne op 0
+ret 0
+end
+if eq ch 43
+op = 10
+end
+if eq ch 45
+op = 11
+end
+if eq ch 42
+op = 12
+end
+if eq ch 47
+op = 13
+end
+if eq op 0
+ret 0
+end
+end
+ret op
+end
+j = add i 1
+if eq add i 3 count
+if dc_is s t j dc_add
+ret 10
+end
+if dc_is s t j dc_minus
+ret 11
+end
+if dc_is s t j dc_multiply
+ret 12
+end
+if dc_is s t j dc_divide
+ret 13
+end
+end
+if and eq add i 4 count and dc_is s t j dc_divide dc_is s t add i 2 dc_byword
+ret 13
+end
+ret 0
+end
+fn dc_formula s view uchar * t view ulong 194 i ulong d edit ulong 8 to ulong
+count = get t 0
+if or gt add i 2 count gt count add i 4
+ret DC_BAD
+end
+a = dc_integer s t i
+b = dc_integer s t sub count 1
+op = dc_arithmetic s t i
+if or or eq op 0 eq a 0 or ge a 1000 ge b 1000
+ret DC_BAD
+end
+if and eq op 11 lt a b
+ret DC_BAD
+end
+if eq op 13
+if eq b 0
+ret DC_BAD
+end
+if ne rem a b 0
+ret DC_BAD
+end
+end
+put d 2 a
+put d 3 b
+put d 5 op
+put d 0 DC_CALC
+ret DC_CALC
+end
+fn dc_keys value ulong q edit ulong 12 to void
+if ge value 100
+put q add 1 get q 0 div value 100
+put q 0 add 1 get q 0
+end
+if ge value 10
+put q add 1 get q 0 rem div value 10 10
+put q 0 add 1 get q 0
+end
+put q add 1 get q 0 rem value 10
+put q 0 add 1 get q 0
+end
+fn dc_sequence d view ulong 8 q edit ulong 12 to bool
+if or ne get d 0 DC_CALC ne get d 7 1
+ret false
+end
+a = get d 2
+b = get d 3
+op = get d 5
+if or or lt op 10 gt op 13 or eq a 0 or ge a 1000 ge b 1000
+ret false
+end
+if eq op 10
+put q 10 add a b
+end
+if eq op 11
+if lt a b
+ret false
+end
+put q 10 sub a b
+end
+if eq op 12
+put q 10 mul a b
+end
+if eq op 13
+if eq b 0
+ret false
+end
+if ne rem a b 0
+ret false
+end
+put q 10 div a b
+end
+put q 0 0
+dc_keys a q
+put q add 1 get q 0 op
+put q 0 add 1 get q 0
+dc_keys b q
+put q add 1 get q 0 14
+put q 0 add 1 get q 0
+ret true
+end
+fn dc_parse s view uchar * n ulong verbal bool finalword bool d edit ulong 8 to ulong
+t = new ulong 194 0
+for k ulong 8
+put d k 0
+end
+if not dc_tokenize s n t
+ret DC_BAD
+end
+if finalword
+put d 7 1
+end
+put d 1 1
+i = ulong 0
+count = get t 0
+for k ulong 10
+if dc_is s t i dc_call
+i = add i 1
+else
+if and dc_is s t i dc_can dc_is s t add i 1 dc_you
+i = add i 2
+else
+if dc_is s t i dc_droid
+who = dc_actor s t add i 1
+if or eq who 0 ne get d 6 0
+ret DC_BAD
+end
+put d 1 who
+put d 6 1
+i = add i 2
+else
+if dc_is s t i dc_change
+put d 4 add get d 4 1
+i = add i 1
+else
+break
+end
+end
+end
+end
+end
+note Whisper sometimes renders "one point seven" as 1.7. This form can only point.
+if and and verbal eq get d 6 1 and gt i 0 lt i count
+dotpos = get t add i 96
+if and dc_is s t i dc_digits eq get t add i 1 add dotpos 1
+if eq get s dotpos 46
+if eq add i 4 count
+if and and dc_is s t add i 1 dc_change dc_is s t add i 2 dc_zero dc_is s t add i 3 dc_digits
+k = get t add i 99
+if and eq get s k 46 eq add k 1 get t add i 4
+put d 4 add get d 4 1
+i = add i 3
+end
+end
+end
+if ne add i 1 count
+ret DC_BAD
+end
+put d 2 get t add i 1
+put d 3 get t add i 97
+put d 0 IX_POINT
+ret IX_POINT
+end
+end
+end
+if dc_is s t i dc_safety
+ret DC_BAD
+end
+op = dc_verb s t i
+if dc_is s t i dc_solve
+ret dc_formula s t add i 1 d
+end
+if and and eq op IX_OPEN dc_is s t add i 1 dc_calc and dc_is s t add i 2 dc_andword dc_is s t add i 3 dc_solve
+ret dc_formula s t add i 4 d
+end
+if dc_is s t i dc_analyze
+for index ulong 5
+if dc_is s t add add i 1 index dc_chosen
+put d 0 IX_INSPECT
+put d 5 7
+ret IX_INSPECT
+end
+end
+end
+if and dc_is s t i dc_zoom dc_is s t add i 1 dc_inout
+if ne add i 2 count
+ret DC_BAD
+end
+put d 0 IX_PRESS
+put d 2 get t add i 1
+put d 3 get t add i 98
+ret IX_PRESS
+end
+if and dc_is s t add i 1 dc_page or dc_is s t i dc_next dc_is s t i dc_prev
+if ne add i 2 count
+ret DC_BAD
+end
+put d 0 IX_SCROLL
+put d 5 3
+if dc_is s t i dc_prev
+put d 5 4
+end
+ret IX_SCROLL
+end
+if eq op DC_UNHANDLED
+if eq get d 4 0
+ret DC_UNHANDLED
+end
+op = IX_LOCATE
+else
+i = add i 1
+end
+if eq op DC_STOP
+if or dc_is s t i dc_droid and verbal dc_is s t i dc_stopname
+who = dc_actor s t add i 1
+if or eq who 0 ne get d 6 0
+ret DC_BAD
+end
+put d 1 who
+put d 6 1
+i = add i 2
+end
+if dc_is s t i dc_window
+op = DC_DROP
+else
+if and lt i count not dc_is s t i dc_every
+ret DC_BAD
+end
+if ne get d 6 0
+op = IX_CANCEL
+end
+end
+end
+if or eq op IX_POINT or eq op IX_PRESS or eq op IX_OPEN or eq op IX_LOCATE or eq op IX_SCROLL and verbal and ge op IX_APPEND le op IX_INSERT
+base = i
+for k ulong 96
+j = add base k
+if ge j count
+break
+end
+if dc_is s t j dc_change
+put d 4 add get d 4 1
+next = dc_verb s t add j 1
+i = add j 1
+if ne next DC_UNHANDLED
+op = next
+i = add i 1
+end
+end
+end
+end
+if or eq op IX_POINT or eq op IX_PRESS or eq op IX_LOCATE eq op IX_OPEN
+for k ulong 8
+if not dc_is s t i dc_omit
+break
+end
+i = add i 1
+end
+for k ulong 3
+if le count i
+break
+end
+last = sub count 1
+if or dc_is s t last dc_please or and ne op IX_OPEN dc_is s t last dc_by and eq op IX_OPEN dc_is s t last dc_app
+count = last
+else
+break
+end
+end
+if ge i count
+ret DC_BAD
+end
+for k ulong 96
+pos = add i k
+if ge pos count
+break
+end
+if or dc_is s t pos dc_safety and ne op IX_POINT dc_is s t pos dc_then
+ret DC_BAD
+end
+end
+put d 2 get t add i 1
+put d 3 get t add count 96
+end
+if or eq op DC_TELL and ge op IX_APPEND le op IX_INSERT
+if ge i count
+ret DC_BAD
+end
+a = get t add i 96
+while lt a n bound 768
+if gt get s a 32
+break
+end
+a = add a 1
+end
+if or ge a n gt sub n a 512
+ret DC_BAD
+end
+put d 2 a
+put d 3 n
+end
+if eq op IX_SCROLL
+if dc_is s t i dc_down
+put d 5 1
+else
+if dc_is s t i dc_up
+put d 5 2
+else
+ret DC_BAD
+end
+end
+if gt count add i 1
+if or ne count add i 2 not dc_is s t add i 1 dc_please
+ret DC_BAD
+end
+end
+end
+if eq op IX_UNDO
+for k ulong 96
+if ge add i k count
+break
+end
+if not dc_is s t add i k dc_that
+ret DC_BAD
+end
+end
+end
+put d 0 op
+ret op
+end

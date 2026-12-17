@@ -1,0 +1,557 @@
+note Resolve a user invocation locally. No result from a model is executable.
+text va_first "Search"
+text va_equal "isEqual:"
+text va_ready "Choose a window and ask me to point to a button."
+text va_role "AXRoleDescription"
+text va_preview "Draft"
+text va_offer "Review a change in "
+text va_please "Ask again after you have selected a window."
+text va_guide "Only pointing is available here."
+text va_stop_d "Stopped "
+text va_period "."
+text va_blank " "
+text va_start "Opening "
+text va_preserve "You can keep typing. I only insert at an unchanged caret."
+text va_switch "Select another app to control it."
+text va_invalid "Try “point to Search” or “open TextEdit”."
+text va_listen "Listening"
+text va_opening "Opening"
+text va_computer "App control"
+text va_one "one"
+text va_two "two"
+text va_three "three"
+text va_four "four"
+text va_five "five"
+text va_six "six"
+text va_seven "seven"
+text va_eight "eight"
+text va_nine "nine"
+text va_zero "zero"
+text va_digits "0123456789"
+text va_plus "plus"
+text va_add "add"
+text va_minus "minus"
+text va_subtract "subtract"
+text va_times "times"
+text va_multiply "multiply"
+text va_clear "clear"
+text va_allclear "all clear"
+text va_del "delete"
+text va_calcroles "|0|1|2|3|4|5|6|7|8|9|add|subtract|multiply|divide|percent|point|change sign|equals|delete|clear|all clear|"
+text va_pipe "|"
+text va_correct "I’ve discarded the earlier request. Please name the new action."
+text va_it "it"
+text va_that "that"
+text va_this "this"
+text va_changechart "change this chart"
+text va_editchart "edit this chart"
+text va_chart "chart"
+text va_recency "Point to a control first. I can only use the same highlighted control in the same app."
+text va_expired "I no longer have that draft. Give me a new request."
+text va_ng "I can’t safely apply this automatically."
+text va_draft "Here’s the proposed text. Select an empty caret in TextEdit or Notes to insert it."
+text va_prefix "Insert in "
+text va_change "Replace the last insertion?"
+text va_undo "Undo in "
+text va_app_error "The app name was not specific enough."
+text va_searchrole "AXSearchField"
+text va_search "search"
+text va_more "More than one result"
+text va_btn "button"
+text va_mix "AXGroup"
+text va_inspect "I used the selected text in the current app."
+text va_mouse "Without moving your pointer"
+text va_scroll "I read the scroll bar before and after scrolling."
+text va_verify "I found a single match and verified the new value after activating it."
+text va_notext "There’s no readable selection. Select text and ask me to read it."
+fn va_arg d view ulong 8 to ulong
+buf = new uchar 768 0
+a = get d 2
+n = get d 3
+if or le n a gt n 760
+ret 0
+end
+for i ulong sub n a bound 760
+put buf i get mline add a i
+end
+ret ns buf
+end
+fn va_lookup s ulong to ulong
+if ns_same s ns vd_calcname
+ret ns vd_calc
+end
+if or ns_same s ns vd_textname ns_same s ns vd_textalt
+ret ns ax_edit
+end
+if ns_same s ns vd_preview
+ret ns ax_viewer
+end
+if ns_same s ns vd_notesname
+ret ns vd_notes
+end
+if ns_same s ns vd_findname
+ret ns vd_finder
+end
+if ns_same s ns vd_safariname
+ret ns vd_safari
+end
+if ns_same s ns vd_mailname
+ret ns vd_mail
+end
+if ns_same s ns vd_numbersname
+ret ns vd_numbers
+end
+if ns_same s ns vd_keynotename
+ret ns vd_keynote
+end
+if ns_same s ns vd_pagesname
+ret ns vd_pages
+end
+ret 0
+end
+fn va_allowed_name s ulong to bool
+buf = new uchar 128 0
+n = copyutf s buf
+if or eq n 0 gt n 100
+ret false
+end
+for i ulong n bound 128
+ch = get buf i
+if and not dc_alnum ch and ne ch 32 ne ch 45
+ret false
+end
+end
+ret true
+end
+fn va_running s ulong to ulong
+apps = send0 get am_session 2 vd_apps
+found = ulong 0
+for i ulong 512
+if ge i send0 apps obs_count
+break
+end
+app = send1 apps obs_index i
+if ns_same send0 send0 app av_current sl_lower s
+if ne found 0
+ret 0
+end
+found = send0 app obs_id
+end
+end
+ret found
+end
+fn va_bundle nameid ulong to ulong
+if not va_allowed_name nameid
+ret 0
+end
+s = send0 nameid sl_lower
+ident = va_lookup s
+if eq ident 0
+ident = va_running s
+end
+if ne ident 0
+ret ident
+end
+fileid = am_concat nameid ns vd_appext
+for j ulong 3
+rootid = ns vd_appsroot
+if eq j 1
+rootid = ns vd_system
+end
+if eq j 2
+rootid = ns vd_utility
+end
+obj = send1 cls ns_bundle vd_bundlepath am_concat rootid fileid
+if ne send0 obj vd_exe 0
+ret send0 obj obs_id
+end
+end
+ret 0
+end
+fn va_open b ulong to void
+ident = va_bundle vd_get b 5
+if or obs_protected ident ns_same ident ns av_id
+vd_fail b ns vd_openfail
+ret
+end
+url = send1 get am_session 2 vd_appurl ident
+if or eq url 0 eq and send0 url ip_local 1 0
+vd_fail b ns vd_openfail
+ret
+end
+vd_hold b 12 ident
+vd_hold b 13 url
+if ns_same send0 vd_front obs_id ident
+if vq_active b
+vq_launched vd_front
+end
+vd_say b ns vd_guidance am_concat ns vd_opened send0 vd_front av_current false
+vd_discard b
+ret
+end
+if not vd_reserve b
+vd_fail b ns vd_blocked
+ret
+end
+vd_set b 0 VD_LAUNCH
+if eq and send1 get am_session 2 xh_open url 1 0
+ok = vd_result b false
+ret
+end
+vd_say b ns av_label am_concat ns va_start vd_get b 5 false
+end
+fn va_launch_tick b ulong to void
+app = vd_front
+if and ns_same send0 app obs_id vd_get b 12 ne and send1 send0 app vd_bundleurl va_equal vd_get b 13 1 0
+if vd_result b true
+if vq_active b
+vq_launched app
+end
+vd_narrate b ns vd_openwhy
+vd_say b ns vd_done am_concat ns vd_opened send0 app av_current true
+vd_discard b
+end
+end
+end
+fn va_value s ulong to ulong
+if ns_same s ns va_zero
+ret 0
+end
+if ns_same s ns va_one
+ret 1
+end
+if ns_same s ns va_two
+ret 2
+end
+if ns_same s ns va_three
+ret 3
+end
+if ns_same s ns va_four
+ret 4
+end
+if ns_same s ns va_five
+ret 5
+end
+if ns_same s ns va_six
+ret 6
+end
+if ns_same s ns va_seven
+ret 7
+end
+if ns_same s ns va_eight
+ret 8
+end
+if ns_same s ns va_nine
+ret 9
+end
+ret 10
+end
+fn va_label b ulong arg ulong to ulong
+s = send0 arg sl_lower
+if eq vd_get b 18 IX_POINT
+if or ns_same s ns va_changechart ns_same s ns va_editchart
+ret ns va_chart
+end
+end
+if ns_same vd_get b 12 ns vd_calc
+digit = va_value s
+if lt digit 10
+ret send2 ns va_digits mx_slice digit 1
+end
+if ns_same s ns va_plus
+ret ns va_add
+end
+if ns_same s ns va_minus
+ret ns va_subtract
+end
+if ns_same s ns va_times
+ret ns va_multiply
+end
+end
+ret s
+end
+fn va_enqueue b ulong el ulong to bool
+n = vd_get b 29
+if or ge n 384 eq el 0
+vd_set b 32 1
+ret false
+end
+put vd_tree add mul b 6 n keep el
+vd_set b 29 add n 1
+ret true
+end
+fn va_scan b ulong to void
+vd_set b 0 VD_SCAN
+vd_set b 20 add clockms 4000
+ok = va_enqueue b vd_get b 3
+if ne vd_get b 5 0
+vd_hold b 11 va_label b vd_get b 5
+end
+end
+fn va_bind b ulong app ulong to void
+if not vd_attach b app
+if and ne vd_get b 1 0 lt vd_get b 39 2
+vd_set b 0 VD_BIND
+vd_set b 39 add vd_get b 39 1
+vd_set b 27 add clockms 85
+ret
+end
+vd_fail b ns vd_foreground
+ret
+end
+if not vs_matches b
+vd_fail b ns vs_changed
+ret
+end
+if ne vd_get b 45 0
+if not ax_same vd_get b 45 vd_get b 3
+vd_fail b ns vd_changing
+ret
+end
+end
+op = vd_get b 18
+if or eq op IX_PRESS or eq op IX_POINT eq op IX_SCROLL
+va_scan b
+ret
+end
+vd_set b 0 VD_FIND
+end
+fn va_command b ulong op ulong d view ulong 8 obj ulong app ulong verbal bool to void
+arg = va_arg d
+if vq_active b
+if eq get vq 1 0
+arg = ns vd_calcname
+else
+arg = vq_name get vq_keys get vq 1
+end
+end
+sameitem = false
+if eq op IX_PRESS
+key = send0 arg sl_lower
+sameitem = or ns_same key ns va_it or ns_same key ns va_that ns_same key ns va_this
+end
+samewin = and ne get d 4 0 eq vd_get b 0 VD_APPROVE
+if sameitem
+if or ne vd_get b 0 VD_MARK ne vd_get b 37 0
+vd_fail b ns va_recency
+ret
+end
+samewin = true
+end
+oldwin = ulong 0
+olditem = ulong 0
+retained = ulong 0
+if samewin
+if or not vd_window_ok b eq and send1 app va_equal vd_get b 1 1 0
+vd_fail b ns vd_changing
+ret
+end
+oldwin = keep vd_get b 3
+if sameitem
+olditem = keep vd_get b 4
+retained = keep vd_get b 5
+arg = retained
+end
+end
+vd_discard b
+vd_set b 44 olditem
+vd_set b 45 oldwin
+put vd_last div b 64 op
+put vd_proof div b 64 0
+vd_hold b 15 obj
+vd_hold b 5 arg
+drop_obj retained
+vd_set b 18 op
+vd_set b 19 vd_fresh
+vd_set b 20 add clockms 6000
+vd_set b 21 vd_fresh
+vd_set b 22 1
+vd_set b 23 get av 23
+vd_set b 24 get d 5
+vd_set b 37 xor 1 get d 7
+if verbal
+vd_set b 26 1
+vd_hold b 41 get vs 5
+if and ix_write op and eq get vs 10 0 eq get d 6 0
+vd_fail b ns vs_wake
+ret
+end
+if and ix_write op and ne op IX_OPEN eq get vs 5 0
+vd_fail b ns vs_changed
+ret
+end
+end
+if not eq get d 7 1
+put vs 11 add b 1
+end
+if not vd_permission
+vd_fail b ns vd_constate
+ret
+end
+if eq op IX_OPEN
+va_open b
+ret
+end
+if not vd_ax
+if and eq op IX_POINT eq get cfg 3 1
+vd_set b 17 and send0 app ax_runid 4294967295
+if vg_fallback b
+ret
+end
+end
+vd_fail b ns vd_grant
+ret
+end
+if or eq app 0 obs_protected send0 app obs_id
+vd_fail b ns vd_protected
+ret
+end
+va_bind b app
+end
+fn va_select b ulong to void
+vd_close_card
+put av 21 add b 1
+put av 22 b
+end
+fn va_command_line obj ulong n ulong byvoice bool finalword bool app ulong to bool
+linebuf = new uchar 768 0
+d = new ulong 8 0
+for j ulong n bound 768
+put linebuf j get mline j
+end
+op = dc_parse linebuf n byvoice finalword d
+if eq op DC_UNHANDLED
+if finalword
+b = mul sub get d 1 1 64
+if and eq get d 6 0 ne get av 21 0
+b = get av 22
+end
+va_select b
+end
+ret false
+end
+if and not finalword ne op IX_POINT
+ret true
+end
+if or eq op DC_STOP eq op DC_MUTE
+av_stop_all
+ret true
+end
+if eq op DC_PRIVATE
+am_private false
+ret true
+end
+if eq op DC_DROP
+am_clear_target
+say_ui ns obs_released ns obs_released_body
+ret true
+end
+if eq op DC_PICK
+if byvoice
+say_ui ns av_share ns va_ready
+else
+obs_pick false
+end
+ret true
+end
+if eq op DC_BAD
+vd_close_card
+say_ui ns vd_helpname ns vd_confused
+ret true
+end
+b = mul sub get d 1 1 64
+if and eq get d 6 0 or ne get d 4 0 or eq op IX_UNDO eq op IX_EXPLAIN
+b = get av 22
+end
+if and not finalword and ne vd_get b 0 0 eq vd_get b 37 0
+ret true
+end
+if and and eq get d 6 0 eq op IX_UNDO ne get av 27 0
+b = sub get av 27 1
+end
+if and eq get d 6 0 eq op IX_PRESS
+keyid = send0 va_arg d sl_lower
+if or ns_same keyid ns va_it ns_same keyid ns va_that
+b = get av 22
+end
+end
+if eq op IX_LOCATE
+if vf_revise b obj byvoice
+ret true
+end
+prior = get vd_last div b 64
+if and eq vd_get b 0 VD_APPROVE and ge prior IX_APPEND le prior IX_INSERT
+op = prior
+put d 3 n
+else
+if and ne prior IX_POINT ne prior IX_PRESS
+vq_stop b
+vd_discard b
+vf_cancel div b 64
+say_ui ns av_label ns va_correct
+ret true
+end
+op = IX_POINT
+end
+end
+if eq op DC_REVIEW
+if ne get av 20 0
+say_ui ns av_preview ns vd_applyhelp
+else
+say_ui ns av_label ns va_expired
+end
+ret true
+end
+if ne get av 60 0
+if eq op IX_PRESS
+op = IX_POINT
+else
+if or ix_write op eq op DC_CALC
+say_ui ns av_guide_on ns av_guided
+ret true
+end
+end
+end
+va_select b
+if eq op IX_CANCEL
+vq_stop b
+vd_discard b
+ve_drop_draft div b 64
+vf_cancel div b 64
+put vd_last div b 64 0
+say_ui am_concat ns va_stop_d mx_tag vd_actor b ns vd_skip
+ret true
+end
+if eq op DC_HELP
+say_ui ns av_what ns av_hint
+ret true
+end
+if eq op IX_EXPLAIN
+s = get vd_story div b 64
+if eq s 0
+s = ns vd_nostory
+end
+am_out mx_tag vd_actor b s byvoice
+ret true
+end
+if eq op DC_TELL
+am_out ns av_label va_arg d true
+ret true
+end
+if finalword
+if and ge op IX_APPEND le op IX_INSERT
+ve_drop_draft div b 64
+end
+vf_cancel div b 64
+vq_stop b
+end
+if eq op DC_CALC
+vq_begin b d obj app byvoice
+ret true
+end
+if and not finalword vq_active b
+ret true
+end
+va_command b op d obj app byvoice
+ret true
+end

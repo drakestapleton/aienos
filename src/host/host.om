@@ -2763,6 +2763,7 @@ put rt 12 cls ns_string
 put rt 13 sel sl_from
 put rt 14 send0 cls ns_app sl_shared
 put rt 15 keep send0 send0 cls ns_bundle sl_bundle sl_path
+av_resources
 put rt 18 send0 cls ns_defaults sl_default
 if or eq get rt 15 0 eq get rt 14 0
 ret false
@@ -2800,6 +2801,9 @@ r = new uchar 128 0
 c = cls ns_win
 if panel
 c = cls ns_panel
+if ne get av 48 0
+c = get av 48
+end
 end
 be64 r 0 send0 c sl_alloc
 be64 r 8 sel sl_make
@@ -8098,6 +8102,9 @@ end
 fn say_ui a ulong b ulong to void
 replace_slot 40 a
 replace_slot 41 b
+if ne get av 0 0
+av_reply a b
+end
 set1 get ui 2 sl_setbody a
 set1 get ui 3 sl_setbody b
 end
@@ -8418,6 +8425,9 @@ hang = ulong 27
 if lt get impulse 7 18
 hang = 19
 end
+if and ne get av 0 0 ne get vs 8 0
+ret
+end
 if or ge get impulse 5 hang gt n 239680
 audio_end
 end
@@ -8474,10 +8484,23 @@ invalidate_display
 end
 end
 if and ne get voicejobs 0 0 eq acquire 9 1
+jobkind = get voicejobs 0
 put voicejobs 0 0
 value = asr_text
+if ne get av 0 0
+if and eq get cfg 15 get voicejobs 1 eq get cfg 14 0
+if eq jobkind 2
+vs_caption value
+else
+if eq get cfg 7 0
+vs_finish value
+end
+end
+end
+else
 if and and ne value 0 eq get cfg 15 get voicejobs 1 and eq get cfg 14 0 eq get cfg 7 0
 submit_turn value true
+end
 end
 invalidate_display
 end
@@ -9456,6 +9479,10 @@ end
 invalidate_display
 end
 fn am_open to void
+if ne get av 0 0
+av_expand
+ret
+end
 if and eq get cfg 0 0 ne get hg_ui 5 0
 gb_present 3
 ret
@@ -9524,15 +9551,24 @@ invalidate_display
 end
 fn voice_onset to void
 am_cancel_request
+if ne get av 0 0
+vs_bind
+end
 end
 fn am_quit_audio to void
 am_cancel_request
 duplex_stop
 reset_endpoint
 show_meter
-save_yes am_mkey 0
+av_save_host am_mkey 0
 end
 fn am_stop to void
+if ne get av 0 0
+vs_reset
+am_quit_audio
+am_clear_target
+vd_halt
+end
 lw_end
 mx_hide
 am_cancel_request
@@ -9545,6 +9581,11 @@ say_ui ns ui_priv_head ns ui_priv_body
 end
 end
 fn am_private sleeping bool to void
+if ne get av 0 0
+vs_reset
+vd_halt
+set1 get av 2 sl_setbody ns blank
+end
 ph_end
 put halo 24 0
 put halo 15 0
@@ -9568,17 +9609,20 @@ for j ulong 768
 put mline j 0
 put manswer j 0
 end
-save_yes am_privkey 1
+av_save_host am_privkey 1
 end
 fn am_unmask to void
 put cfg 14 0
 put mstate 10 0
-save_yes am_privkey 0
+av_save_host am_privkey 0
 set1 get ui 7 sl_setbody ns ui_footer
 say_ui ns am_back ns am_backmsg
 invalidate_display
 end
 fn microphone_fault to void
+if ne get av 0 0
+vs_reset
+end
 am_quit_audio
 put cfg 2 2
 say_ui ns ats_code ns ats_err
@@ -9608,17 +9652,17 @@ if not duplex_start
 microphone_fault
 ret
 end
-save_yes am_mkey 1
+av_save_host am_mkey 1
 say_ui ns ats_ready ns ats_line
 invalidate_display
 end
 fn am_speaker yes bool to void
 abort_playback
 if yes
-save_yes am_pkey 0
+av_save_host am_pkey 0
 put cfg 4 1
 else
-save_yes am_pkey 1
+av_save_host am_pkey 1
 put cfg 4 0
 end
 invalidate_display
@@ -9804,6 +9848,10 @@ ret
 end
 for j ulong n bound 768
 put mline j get buf j
+end
+if ne get av 0 0
+av_turn obj n byvoice
+ret
 end
 kind = mn_route n clockms byvoice
 if eq kind MS_NONE
@@ -11580,11 +11628,17 @@ put qb_main 0 0
 put qb_main 1 0
 end
 fn model_cancel to void
+if ne get av 0 0
+ret
+end
 publish 41 get cfg 15
 qb_pending_clear
 put qb_main 6 0
 end
 fn model_clear to void
+if ne get av 0 0
+vf_halt
+end
 model_cancel
 replace_slot 139 0
 replace_slot 140 0
@@ -11592,6 +11646,14 @@ put qb_main 4 0
 put qb_main 5 1
 end
 fn qb_push prompt ulong context ulong older ulong modeid ulong to void
+if ne get av 0 0
+scope = ulong 0
+if ne context 0
+scope = 2
+end
+vf_queue prompt context older modeid scope
+ret
+end
 replace_slot 135 prompt
 replace_slot 136 context
 replace_slot 137 older
@@ -11745,6 +11807,10 @@ end
 publish 43 0
 end
 fn model_tick to void
+if ne get av 0 0
+vf_tick
+ret
+end
 qb_display
 qb_answered
 qb_begin
@@ -12287,6 +12353,11 @@ sayline ic_ok
 ret 0
 end
 fn am_action tagid ulong to void
+if ne get av 0 0
+if av_action tagid
+ret
+end
+end
 if ic_handle tagid
 ret
 end
@@ -12423,7 +12494,7 @@ hg_pulse
 put am_session 12 0
 ret
 end
-if and ne get am_session 1 0 and eq get cfg 0 0 or ne get cfg 2 0 or ne get cfg 3 0 or ne get cfg 13 0 ne get cfg 6 0
+if and ne get am_session 1 0 and eq get cfg 0 0 or and ne get av 0 0 ne get av 11 0 or ne get cfg 2 0 or ne get cfg 3 0 or ne get cfg 13 0 ne get cfg 6 0
 esc = and mcall get am_session 1 1 53 0 0 1
 if and ne esc 0 eq get am_session 5 0
 am_stop
@@ -12445,6 +12516,9 @@ end
 am_timers
 observe_tick
 model_tick
+if ne get av 0 0
+av_tick
+end
 am_draw
 put am_session 12 0
 end
@@ -12573,6 +12647,10 @@ end
 end
 fn libback k ulong a ulong b ulong c ulong d ulong e ulong to ulong
 if eq k 10
+if eq a ulong libptr vs_block 0 32
+publish 188 add 1 and b 1
+ret 0
+end
 if vm_reply a b c
 ret 0
 end
@@ -12688,6 +12766,9 @@ end
 fn main to int
 if not app_init
 ret 90
+end
+if ne get av 0 0
+ret av_start
 end
 if envset mx_local
 ret mx_trial true
@@ -12930,6 +13011,11 @@ ret add b add k add mul rem i 2 16 div rem i 32 2
 end
 fn q_sd src ulong factors ulong shifts ulong vectors ulong desc ulong val ulong to void
 r = new uchar 128 0
+note The Mach-O dot loop consumes four groups per iteration, counted in groups of 64.
+groups = and desc 65535
+if or or eq groups 0 gt groups 140 or ne rem groups 4 0 eq shr desc 16 0
+exit 74
+end
 be64 r 0 src
 be64 r 8 factors
 be64 r 16 shifts
@@ -13778,7 +13864,7 @@ rg = mul base groups
 wt = add get qn_jobs 3 mul rg 32
 st = add get qn_jobs 4 mul rg 2
 bt = add get qn_jobs 5 mul rg 2
-info = add shl sub stop base 16 div groups 4
+info = add shl sub stop base 16 groups
 x = ulong libptr qn_prepared 0 mul groups 72
 y = ulong libptr qn_out mul base 4 mul sub stop base 4
 q_sd wt st bt x info y

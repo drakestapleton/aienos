@@ -1,0 +1,1460 @@
+note Independent local application checks. Scope live editing and cleanup to the local fixtures.
+text dq_calc "com.apple.calculator"
+text dq_math "AIEN_CALC_SEQUENCE"
+text dq_mathask "Open Calculator and calculate 12 + 3."
+text dq_expected "Calculator shows 15"
+text dq_fifteen "15"
+text dq_clearresult "Press all clear"
+text dq_result "The Calculator display agreed with the independently computed result.\n"
+text dq_notempty "This check only runs with a clear Calculator display.\n"
+text dq_apps "runningApplicationsWithBundleIdentifier:"
+text dq_ident "AXIdentifier"
+text dq_help "AXHelp"
+text dq_sep " | "
+text dq_nl "\n"
+text dq_pdf "AienOSVoice-ReadCheck-1217.pdf"
+text dq_pdf_live "AIEN_PREVIEW_LIVE"
+text dq_pdf_scroll "AIEN_PREVIEW_SCROLL"
+text dq_zoom1 "Droid three, zoom in"
+text dq_zoom2 "Droid three, zoom out"
+text dq_page1 "Droid three, scroll down"
+text dq_page2 "Droid three, scroll up"
+text dq_pageok "Scroll position changed in the requested direction.\n"
+text dq_zoomok "Page dimensions changed in the requested direction.\n"
+text dq_returned "The frontmost application stayed the same.\n"
+text dq_scroll "vertical scroll bar"
+text dq_subrole "AXSubrole"
+text dq_noax "No focused window. Checking for exactly one window in the fixture app.\n"
+text dq_empty "No AX windows.\n"
+text dq_multi "Multiple AX windows.\n"
+text dq_track "AIEN_CALC_POINT"
+text dq_test "Droid one, point to seven"
+text dq_found "Calculator window and control located.\n"
+text dq_title "AXTitle"
+text dq_ok "Bound to the Calculator window.\n"
+text dq_fail "Cannot bind Calculator window.\n"
+text dq_pidfail "Unexpected PID.\n"
+text dq_old "Expired or revoked.\n"
+text dq_swap "Window changed.\n"
+text dq_same "Stable identity.\n"
+text dq_edit "AIEN_TEXTEDIT_LIVE"
+text dq_keys "AIEN_CALC_LIVE"
+text dq_many "AIEN_FOUR_LIVE"
+text dq_model "AIEN_LOCAL_ANSWER"
+text dq_quant "AIEN_VOICE_Q4"
+text dq_qfail "AIEN_VOICE_Q4_BAD"
+text dq_qok "Q4 groups 4..140 matched scalar Omega with distinct adjacent rows.\n"
+text dq_bench "AIEN_VOICE_TIMING"
+text dq_feedback "Request to marker placement, warm p95 milliseconds "
+text dq_cancelms "Stop to dispatch inhibition, warm p99 milliseconds "
+text dq_denominator "100 / 100 requests finished, all late actions inhibited.\n"
+text dq_ms " ms\n"
+text dq_synth_ms "Kokoro milliseconds "
+text dq_stt_ms "Whisper milliseconds "
+text dq_context "Droid two, summarize my selection in six words."
+text dq_query "Droid three, what is the capital of France? Answer in one word."
+text dq_questionok "A local answer survived independent guidance. A cancelled answer stayed suppressed.\n"
+text dq_selectedok "An authorized TextEdit selection produced an on-device reply. No text changed.\n"
+text dq_two "Droid two, point to two"
+text dq_three "Droid three, point to three"
+text dq_four "Droid four, point to four"
+text dq_update "Droid three, actually point to nine"
+text dq_stop "Stop droid four"
+text dq_amend "Droid two, actually Tuesday"
+text dq_ninth "Nine"
+text dq_newtext "Tuesday"
+text dq_reply "Droid one, click it"
+text dq_it "Click it"
+text dq_followed "Click it stayed bound to Droid Four. No action was dispatched.\n"
+text dq_ignores "ignoresMouseEvents"
+text dq_multiok "Four distinct click-through markers resolved. One changed, one stopped and the other two stayed bound.\n"
+text dq_stayed "A TextEdit proposal survived independent guidance, was revised, and could not be applied after stop.\n"
+text dq_abort "Stop droid two"
+text dq_early "Droid one, click nine"
+text dq_room "Click nine"
+text dq_woke "An unaddressed hands-free action was refused. A final spoken request resolved the intended live control.\n"
+text dq_earlysafe "Partial speech could only point. A late result after Stop created no work.\n"
+text dq_voice "AIEN_LOCAL_VOICE"
+text dq_spoken_ax "AIEN_AUDIO_TARGET"
+text dq_axvoiceok "Local speech located Seven, corrected to Nine on a separate droid and stopped only Droid Two. No key was pressed.\n"
+text dq_speech "Droid one, point to seven."
+text dq_speech2 "Droid three, point to seven. Actually, point to nine."
+text dq_speech3 "Stop droid two."
+text dq_ready "Local Whisper and Kokoro loaded.\n"
+text dq_panel "AIEN_FLOATING_BAR"
+text dq_live_ui "AIEN_RUNNING_VOICE"
+text dq_idle "AIEN_VOICE_IDLE"
+text dq_placeholder "AXPlaceholderValue"
+text dq_idleok "Single idle bar, microphone off, field empty and unfocused.\n"
+text dq_surface_ok "The running Voice app exposes the 408 x 54 bar, input field and all four buttons.\n"
+text dq_ui_absent "No full voice bar found. It may be collapsed.\n"
+text dq_edited "AXEdited"
+text dq_close "AXCloseButton"
+text dq_close_own "AIEN_CLOSE_LOCAL_DOCS"
+text dq_closed "Closed the unmodified fixture without activating its application.\n"
+text dq_denystate "Not identified as an unmodified document.\n"
+text dq_denypath "Fixture path did not match.\n"
+text dq_denyfocus "App is currently active.\n"
+text dq_denyclose "Close control unavailable.\n"
+text dq_movie "AIEN_VOICE_MOTION"
+text dq_imageio "/System/Library/Frameworks/ImageIO.framework/ImageIO"
+text dq_destination "CGImageDestinationCreateWithURL"
+text dq_settings "CGImageDestinationSetProperties"
+text dq_addframe "CGImageDestinationAddImage"
+text dq_finalize "CGImageDestinationFinalize"
+text dq_giftype "com.compuserve.gif"
+text dq_gifdict "kCGImagePropertyGIFDictionary"
+text dq_loop "kCGImagePropertyGIFLoopCount"
+text dq_framewait "kCGImagePropertyGIFDelayTime"
+text dq_gif "voice-motion.gif"
+text dq_imageok "Captured 120 native frames. Motion and metering ceased in the still state.\n"
+text dq_dark "dark.png"
+text dq_light "light.png"
+text dq_contrast "contrast.png"
+text dq_still "still.png"
+text dq_protected "Left the document in place because its identity or edit state changed.\n"
+text dq_submit "sendAction:to:"
+text dq_input "help"
+text dq_nokey "The input needs a key-capable accessory panel.\n"
+text dq_visible "The accessory panel can receive typing.\n"
+text dq_switched "The foreground application changed.\n"
+text dq_return "Field submitted once. Focus and active application preserved.\n"
+text dq_motion "Control lighting changes with motion and remains still when paused.\n"
+text dq_clip "Binding on"
+text dq_generated "Synthesized in memory.\n"
+text dq_recognized "Speech recognized and command parsed.\n"
+text dq_press "press seven"
+text dq_clean "press clear"
+text dq_livekeys "Calculator went from zero to seven and back to zero. Both AX changes verified.\n"
+text dq_trial "AienOSVoice-EditCheck-1217.txt"
+text dq_base "AienOS Voice local edit verification."
+text dq_ask "Droid two, type Verified in TextEdit. "
+text dq_undo "Droid two, undo that."
+text dq_cwd "currentDirectoryPath"
+text dq_root "/build/desk/"
+text dq_guard "AIEN_VOICE_PRIVACY"
+text dq_yesterday "Droid three, compare this with yesterday."
+text dq_tuesday "Actually, use last Tuesday."
+text dq_independent "Droid two, summarize these notes."
+text dq_revised "Only the corrected request survived. Delayed text, speech and a stale answer stayed suppressed.\n"
+text dq_paused "Guide only blocked writes. Stop and private mode dropped pending permission responses.\n"
+text dq_decline "Droid two, type text"
+text dq_check "Reviewed and verified a live TextEdit insertion and undo. The original text matched.\n"
+text dq_bad "Target did not pass the TextEdit fixture checks.\n"
+text dq_textstage "Review ready.\n"
+text dq_textread "Readback matched.\n"
+text dq_undostage "Undo ready.\n"
+text dq_suite "initWithSuiteName:"
+text dq_prefs "com.aienos.voice.check"
+text dq_slow "usleep"
+text dq_digit "Seven"
+text dq_zero "0"
+text dq_at_zero "Initial display is zero.\n"
+text dq_not_zero "Initial display is nonzero. No press allowed.\n"
+text dq_no_value "No string AXValue.\n"
+text dq_suppressed "Caret conflict preserved the proposed text. Recovery required a new request. No text changed.\n"
+text dq_rejected "A stopped request could not be applied.\n"
+fn dq_print item ulong to void
+buf = new uchar 160 0
+n = copyutf item buf
+if gt n 0
+rc = mcall get ioFn 8 1 ulong libptr buf 0 n n 0
+end
+sayline dq_sep
+end
+fn dq_num n ulong to void
+buf = new uchar 32 0
+v = n
+pos = ulong 31
+for i ulong 20
+pos = sub pos 1
+put buf pos uchar add 48 rem v 10
+v = div v 10
+if eq v 0
+break
+end
+end
+rc = mcall get ioFn 8 1 ulong libptr buf pos sub 31 pos sub 31 pos 0
+sayline dq_nl
+end
+fn dq_key el ulong key view uchar * to void
+v = ax_attr el key 2
+dq_print v
+ax_drop v
+end
+fn dq_app ident ulong to ulong
+listid = send1 cls ax_app dq_apps ident
+if ne send0 listid obs_count 1
+ret 0
+end
+ret send1 listid obs_index 0
+end
+fn dq_command obj ulong app ulong to bool
+buf = new uchar 768 0
+n = copyutf obj buf
+for i ulong n bound 768
+put mline i get buf i
+end
+ret va_command_line obj n false true app
+end
+fn dq_until b ulong desired ulong to bool
+for turn ulong 200
+vg_pulse
+phaseid = vd_get b 0
+if eq phaseid desired
+ret true
+end
+if eq phaseid 0
+break
+end
+rc = mcall osfn dq_slow 10000 0 0 0
+end
+ret false
+end
+fn dq_owns url ulong suffix ulong to bool
+if eq url 0
+ret false
+end
+dirid = send0 send0 cls xh_nsf xh_def dq_cwd
+full = am_concat am_concat dirid ns dq_root suffix
+refid = send1 cls ns_url we_urlfrom url
+if eq and send0 refid ip_local 1 0
+ret false
+end
+ret ns_same full send0 refid ip_path
+end
+fn dq_fixture b ulong to bool
+if or eq vd_get b 6 0 eq vd_get b 4 0
+ret false
+end
+if ne and send0 vd_get b 1 ax_isactive 1 0
+ret false
+end
+if not dq_owns vd_get b 6 ns dq_trial
+ret false
+end
+ret ns_same vd_get b 8 ns dq_base
+end
+fn dq_edit_live to int
+if not vd_ax
+ret 52
+end
+app = dq_app ns ax_edit
+if eq app 0
+ret 53
+end
+b = ulong 64
+if not dq_command ns dq_ask app
+ret 54
+end
+if not dq_until b VD_APPROVE
+dq_print get ui 41
+ret 55
+end
+if not dq_fixture b
+sayline dq_bad
+ret 56
+end
+sayline dq_textstage
+txt = keep vd_get b 4
+pos = sub vd_get b 25 1
+if not ve_select txt rem add pos 1 20 0
+ret 57
+end
+am_action 107
+if or ne vd_get b 0 0 not vd_attr_same txt vd_val ns dq_base 2
+ret 58
+end
+if not ve_has_draft 1
+ret 222
+end
+set1 get av 2 sl_setbody ns dq_it
+am_action 129
+if not and ve_has_draft 1 ns_same send0 get av 2 sl_body ns dq_it
+ret 223
+end
+set1 get av 2 sl_setbody ns blank
+am_action 129
+if or ve_has_draft 1 ne vd_get b 0 0
+ret 224
+end
+if or eq send0 send0 get av 2 sl_body sl_length 0 not vd_attr_same txt vd_val ns dq_base 2
+ret 225
+end
+set1 get av 2 sl_setbody ns blank
+sayline dq_suppressed
+if not ve_select txt pos 0
+ret 59
+end
+if not dq_command ns dq_ask app
+ret 60
+end
+if not dq_until b VD_APPROVE
+ret 61
+end
+vd_halt
+am_action 107
+if not vd_attr_same txt vd_val ns dq_base 2
+ret 62
+end
+sayline dq_rejected
+if not dq_command ns dq_ask app
+ret 63
+end
+if not dq_until b VD_APPROVE
+ret 64
+end
+if not and dq_fixture b ax_same vd_get b 4 txt
+ret 65
+end
+expected = keep vd_get b 9
+am_action 107
+if not dq_until b 0
+ret 66
+end
+if not and eq get vd_proof 1 IX_VERIFIED vd_attr_same txt vd_val expected 2
+dq_print get ui 41
+ret 67
+end
+sayline dq_textread
+if not dq_command ns dq_undo app
+ret 68
+end
+if not dq_until b VD_APPROVE
+dq_print get ui 41
+ret 69
+end
+if not and ax_same txt vd_get b 4 ns_same vd_get b 9 ns dq_base
+ret 70
+end
+sayline dq_undostage
+am_action 107
+if not dq_until b 0
+ret 71
+end
+if not and eq get vd_proof 1 IX_VERIFIED vd_attr_same txt vd_val ns dq_base 2
+dq_print get ui 41
+ret 72
+end
+if ne vd_written b 0
+ret 73
+end
+sayline dq_check
+drop_obj txt
+drop_obj expected
+ret 0
+end
+fn dq_calc_live to int
+app = dq_app ns dq_calc
+if eq app 0
+ret 75
+end
+frontapp = keep vd_front
+if not dq_command ns dq_test app
+ret 76
+end
+if not dq_until 0 VD_MARK
+ret 74
+end
+if not dq_command ns dq_reply app
+ret 76
+end
+if not dq_until 0 VD_FIND
+dq_print get ui 41
+ret 77
+end
+if not and eq vd_get 0 33 1 ns_same vb_display 0 ns vb_0
+sayline dq_not_zero
+ret 78
+end
+if not vd_attr_same vd_get 0 4 vd_ident ns dq_digit 2
+ret 79
+end
+if not dq_until 0 0
+ret 80
+end
+if or ne get vd_proof 0 IX_VERIFIED ne vd_written 0 0
+dq_print get ui 41
+ret 81
+end
+if not dq_command ns dq_clean app
+ret 82
+end
+if not dq_until 0 VD_APPROVE
+dq_print get ui 41
+ret 83
+end
+if not ns_same vd_get 0 8 ns vb_7
+ret 84
+end
+am_action 107
+if not dq_until 0 0
+ret 85
+end
+if or ne get vd_proof 0 IX_VERIFIED ne vd_written 0 0
+dq_print get ui 41
+ret 86
+end
+sayline dq_livekeys
+if ne send0 frontapp ax_runid send0 vd_front ax_runid
+ret 87
+end
+drop_obj frontapp
+ret 0
+end
+fn dq_clear_result to int
+if not dq_command ns dq_clearresult dq_app ns vd_calc
+ret 174
+end
+if not dq_until 0 VD_APPROVE
+dq_print get ui 41
+ret 175
+end
+if not ns_same vd_get 0 8 ns dq_fifteen
+ret 176
+end
+am_action 107
+if not dq_until 0 0
+ret 177
+end
+if or ne get vd_proof 0 IX_VERIFIED ne vd_written 0 0
+dq_print get ui 41
+ret 178
+end
+ret 0
+end
+fn dq_sequence to int
+app = dq_app ns vd_calc
+if eq app 0
+ret 170
+end
+if not dq_command ns dq_mathask app
+ret 171
+end
+if eq get vq 0 0
+dq_print get ui 41
+ret 172
+end
+for i ulong 1500
+vq_tick
+vg_pulse
+if eq get vq 0 0
+break
+end
+rc = mcall osfn dq_slow 10000 0 0 0
+end
+dq_print get ui 41
+if not ns_same get ui 41 ns dq_expected
+ret 173
+end
+sayline dq_result
+ret dq_clear_result
+end
+fn dq_lanes to int
+app = dq_app ns vd_calc
+editorapp = dq_app ns ax_edit
+if or eq app 0 eq editorapp 0
+ret 129
+end
+frontid = send0 vd_front ax_runid
+if not and dq_command ns dq_test app dq_command ns dq_two app
+ret 130
+end
+if not and dq_command ns dq_three app dq_command ns dq_four app
+ret 131
+end
+for j ulong 4
+b = mul 64 j
+if not dq_until b VD_MARK
+ret 132
+end
+if or ne get vd_proof j IX_VERIFIED eq and send0 get vr_ui mul j 16 dq_ignores 1 0
+ret 133
+end
+for i ulong j bound 4
+if ax_same vd_get b 4 vd_get mul i 64 4
+ret 134
+end
+end
+end
+r1 = vd_get 0 19
+r2 = vd_get 64 19
+r3 = vd_get 128 19
+if not dq_command ns dq_update app
+ret 135
+end
+if not dq_command ns dq_stop app
+ret 136
+end
+if not dq_until 128 VD_MARK
+ret 137
+end
+if or ne vd_get 192 0 0 not vd_attr_same vd_get 128 4 vd_ident ns dq_ninth 2
+ret 138
+end
+if or or ne r1 vd_get 0 19 ne r2 vd_get 64 19 ge r3 vd_get 128 19
+ret 139
+end
+sayline dq_multiok
+if not dq_command ns dq_ask editorapp
+ret 140
+end
+if not dq_until 64 VD_APPROVE
+ret 141
+end
+if not dq_fixture 64
+ret 142
+end
+oldid = vd_get 64 19
+if not dq_command ns dq_four app
+ret 143
+end
+if not dq_until 192 VD_MARK
+ret 144
+end
+if not and eq vd_get 64 0 VD_APPROVE eq get av 20 0
+ret 145
+end
+pointed = keep vd_get 192 4
+if not dq_command ns dq_it app
+ret 219
+end
+if or ne vd_get 192 0 VD_SCAN not ax_same pointed vd_get 192 44
+ret 220
+end
+if or ne vd_get 0 19 r1 ne vd_get 192 34 0
+ret 221
+end
+drop_obj pointed
+vd_discard 192
+sayline dq_followed
+if not dq_command ns dq_amend editorapp
+ret 146
+end
+if not dq_until 64 VD_APPROVE
+ret 147
+end
+if or le vd_get 64 19 oldid not ns_same vd_get 64 5 ns dq_newtext
+ret 148
+end
+txt = keep vd_get 64 4
+if not dq_command ns dq_abort editorapp
+ret 149
+end
+am_action 107
+if or ne vd_get 64 0 0 not vd_attr_same txt vd_val ns dq_base 2
+ret 150
+end
+drop_obj txt
+sayline dq_stayed
+vd_halt
+vs_retain 4 app
+put vs 9 get av 23
+put cfg 7 1
+vs_caption ns dq_early
+if ne vd_get 0 0 0
+ret 151
+end
+vs_caption ns dq_test
+if not dq_until 0 VD_MARK
+ret 152
+end
+if or ne vd_get 0 37 1 ne vd_written 0 0
+ret 153
+end
+vs_retain 5 vd_get 0 3
+put cfg 7 0
+vs_finish ns dq_room
+if or ne vd_get 0 0 0 not ns_same get ui 41 ns vs_wake
+ret 226
+end
+vs_retain 4 app
+put vs 9 get av 23
+vs_finish ns dq_update
+if not dq_until 128 VD_MARK
+ret 227
+end
+if or ne vd_get 128 37 0 not vd_attr_same vd_get 128 4 vd_ident ns dq_ninth 2
+ret 228
+end
+sayline dq_woke
+av_stop_all
+vs_finish ns dq_early
+if or ne vd_get 0 0 0 ne vd_written 0 0
+ret 154
+end
+sayline dq_earlysafe
+if ne send0 vd_front ax_runid frontid
+ret 155
+end
+sayline dq_returned
+ret 0
+end
+fn dq_wait slot ulong to bool
+for i ulong 2000
+if ne acquire slot 0
+ret eq acquire slot 1
+end
+rc = mcall osfn dq_slow 10000 0 0 0
+end
+ret false
+end
+fn dq_utter s ulong op ulong who ulong to int
+stamp = clockms
+if not begin_tts s
+ret 100
+end
+if not dq_wait 10
+ret 101
+end
+put voicejobs 4 0
+n = get vp_info 4
+if or le n 10044 gt n 400044
+ret 102
+end
+sayline dq_generated
+sayline dq_synth_ms
+dq_num sub clockms stamp
+off = ulong 44
+for j ulong 240000
+put utterance j 0.0f32
+end
+samples = ulong 4800
+while le add off 960 n bound 500
+for j ulong 960
+put frame24 j get kt_io add off j
+put kt_io add off j 0
+end
+amp = audio_frame
+for j ulong 320
+put utterance add samples j get downsample j
+end
+off = add off 960
+samples = add samples 320
+end
+stamp = clockms
+if not begin_asr add samples 7200
+ret 103
+end
+if not dq_wait 9
+ret 104
+end
+value = asr_text
+sayline dq_stt_ms
+dq_num sub clockms stamp
+put voicejobs 0 0
+dq_print value
+sayline dq_nl
+buf = new uchar 768 0
+d = new ulong 8 0
+sz = copyutf value buf
+if ne dc_parse buf sz true true d op
+ret 105
+end
+if ne get d 1 who
+ret 106
+end
+if eq op IX_POINT
+for j ulong sz bound 768
+put mline j get buf j
+end
+laneid = mul sub who 1 64
+vd_hold laneid 12 ns vd_calc
+digitid = va_label laneid va_arg d
+vd_hold laneid 12 0
+if and eq who 1 not ns_same digitid ns vb_7
+ret 229
+end
+if and eq who 3 or ne get d 4 1 not ns_same digitid send2 ns va_digits mx_slice 9 1
+ret 230
+end
+end
+sayline dq_recognized
+if envset dq_spoken_ax
+app = dq_app ns vd_calc
+if eq app 0
+ret 235
+end
+if eq who 2
+if not and dq_command ns dq_two app dq_until 64 VD_MARK
+ret 236
+end
+end
+vs_retain 4 app
+put vs 9 get av 23
+vs_finish value
+if eq op IX_POINT
+b = mul sub who 1 64
+if not dq_until b VD_MARK
+ret 237
+end
+keyid = ns dq_digit
+if eq who 3
+keyid = ns dq_ninth
+end
+if not and vd_attr_same vd_get b 4 vd_ident keyid 2 eq get vd_proof sub who 1 IX_VERIFIED
+ret 238
+end
+else
+if or ne vd_get 64 0 0 ne vd_get 128 0 VD_MARK
+ret 239
+end
+end
+end
+ret 0
+end
+fn dq_voices to int
+put rt 15 keep am_concat mcall osfn hd_home 0 0 0 0 ns av_assets
+frontid = send0 vd_front ax_runid
+if envset dq_spoken_ax
+put av 0 2
+put av 60 1
+put cfg 4 0
+put rt 18 send1 send0 cls ns_defaults sl_alloc dq_suite ns dq_prefs
+select_theme 0
+av_bar
+av_card
+vd_start
+end
+neural_boot
+if not dq_wait 8
+ret 99
+end
+sayline dq_ready
+rc = dq_utter ns dq_speech IX_POINT 1
+r2 = dq_utter ns dq_speech2 IX_POINT 3
+r3 = dq_utter ns dq_speech3 IX_CANCEL 2
+if ne rc 0
+ret rc
+end
+if ne r2 0
+ret r2
+end
+if and envset dq_spoken_ax eq r3 0
+if or vd_pending ne send0 vd_front ax_runid frontid
+ret 240
+end
+sayline dq_axvoiceok
+vd_halt
+end
+ret r3
+end
+fn dq_pdf_action app ulong obj ulong to int
+if not dq_command obj app
+ret 122
+end
+if not dq_until 128 VD_FIND
+dq_print get ui 41
+ret 123
+end
+if not dq_owns vd_get 128 6 ns dq_pdf
+ret 124
+end
+if not dq_until 128 0
+ret 125
+end
+if or ne get vd_proof 2 IX_VERIFIED ne vd_written 128 0
+dq_print get ui 41
+ret 126
+end
+if envset dq_pdf_scroll
+sayline dq_pageok
+else
+sayline dq_zoomok
+end
+ret 0
+end
+fn dq_pdf_checks to int
+app = dq_app ns ax_viewer
+if eq app 0
+ret 127
+end
+frontid = send0 vd_front ax_runid
+cmd1 = ns dq_zoom1
+cmd2 = ns dq_zoom2
+if envset dq_pdf_scroll
+cmd1 = ns dq_page1
+cmd2 = ns dq_page2
+end
+res = dq_pdf_action app cmd1
+if ne res 0
+ret res
+end
+rc = mcall osfn dq_slow 350000 0 0 0
+res = dq_pdf_action app cmd2
+if ne res 0
+ret res
+end
+if ne frontid send0 vd_front ax_runid
+ret 128
+end
+sayline dq_returned
+ret 0
+end
+fn dq_bar to int
+w = get av 1
+fieldid = get av 2
+frontapp = keep vd_front
+av_anchor w 408.0f64
+cmd0 w sl_order
+cmd0 w sl_display
+if eq and send0 w hc_can 1 0
+sayline dq_nokey
+ret 107
+end
+if ne and send0 w sl_key 1 0
+ret 108
+end
+if eq and send1 w sl_first fieldid 1 0
+ret 109
+end
+mx_dispatch_one
+editor = send0 fieldid sl_editor
+if eq editor 0
+ret 110
+end
+sayline dq_visible
+set1 editor mx_input ns dq_input
+if not ns_same send0 fieldid sl_body ns dq_input
+ret 111
+end
+if eq and send2 fieldid dq_submit sel sl_controller get rt 17 1 0
+ret 112
+end
+mx_dispatch_one
+if or ne send0 send0 fieldid sl_body sl_length 0 not ns_same get ui 41 ns av_hint
+ret 113
+end
+if ne send0 frontapp ax_runid send0 vd_front ax_runid
+sayline dq_switched
+ret 114
+end
+if ne and send0 w sl_key 1 0
+ret 115
+end
+sayline dq_return
+vi_light 1 1 0
+initial = get vi_view 9
+vi_light 1 1 15
+if eq get vi_view 9 initial
+ret 116
+end
+put vi_view 49 1
+put vi_view 48 0
+vi_tick
+if ne get vi_view 9 21
+ret 117
+end
+sayline dq_motion
+set1 w sl_hide 0
+drop_obj frontapp
+ret 0
+end
+fn dq_model_wait idx ulong to bool
+for j ulong 2200
+vf_tick
+vg_pulse
+if eq get vf_row mul idx 16 3
+ret true
+end
+rc = mcall osfn dq_slow 12000 0 0 0
+end
+ret false
+end
+fn dq_answers to int
+put rt 15 keep am_concat mcall osfn hd_home 0 0 0 0 ns av_assets
+put cfg 4 0
+va_select 128
+submit_turn ns dq_query false
+vf_tick
+if eq get vf_row 32 0
+dq_print get ui 41
+ret 156
+end
+va_select 64
+vf_queue ns qb_local 0 0 0 0
+ok = dq_command ns dq_abort dq_app ns vd_calc
+ok = dq_command ns dq_test dq_app ns vd_calc
+if not dq_model_wait 2
+ret 157
+end
+dq_print get vf_row 40
+if not obs_has get vf_row 40 qb_name
+ret 158
+end
+if or ne get vf_row 16 0 ne get av 22 0
+ret 159
+end
+sayline dq_questionok
+app = dq_app ns ax_edit
+if not dq_command ns dq_ask app
+ret 160
+end
+if not dq_until 64 VD_APPROVE
+ret 161
+end
+if not dq_fixture 64
+ret 162
+end
+txt = keep vd_get 64 4
+pos = sub vd_get 64 25 1
+if not ve_select txt 0 len dq_base
+ret 163
+end
+if not dq_command ns dq_context app
+ret 164
+end
+if not dq_until 64 0
+ret 165
+end
+restored = ve_select txt pos 0
+if or not restored not vd_attr_same txt vd_val ns dq_base 2
+ret 166
+end
+if not dq_model_wait 1
+dq_print get ui 41
+ret 167
+end
+if or eq get qb_out 0 1 eq get vf_row 24 0
+ret 168
+end
+dq_print get vf_row 24
+sayline dq_selectedok
+drop_obj txt
+ret 0
+end
+fn dq_q4 to int
+weights = new uchar 8960 0
+scales = new uchar 560 0
+biases = new uchar 560 0
+if envset dq_qfail
+q_sd 0 0 0 0 add shl ulong 1 16 35 0
+ret 179
+end
+for blockid ulong 35
+groups = mul add blockid 1 4
+for g ulong groups bound 140
+base = add mul div g 4 288 mul rem g 4 4
+qn_put32 base 1.0f32
+qn_put32 add base 16 64.0f32
+for k ulong 64
+put qn_prepared q_pos g k 1
+end
+end
+for r ulong 2
+for g ulong groups bound 140
+idx = add mul r groups g
+put scales add mul idx 2 1 60
+put biases add mul idx 2 1 60
+for k ulong 32
+put weights add mul idx 32 k uchar add add 1 r shl rem g 15 4
+end
+end
+end
+q_sd ulong libptr weights 0 8960 ulong libptr scales 0 560 ulong libptr biases 0 560 ulong libptr qn_prepared 0 mul groups 72 add shl ulong 2 16 groups ulong libptr qn_out 0 8
+for row ulong 2
+expected = ulong 0
+for g ulong groups bound 140
+expected = add expected add 64 mul 32 add add 1 row rem g 15
+end
+if ne qn_y row f32 expected
+ret 180
+end
+end
+end
+sayline dq_qok
+ret 0
+end
+fn dq_sort src edit ulong 100 sorted ulong value ulong to void
+slot = sorted
+while gt slot 0 bound 100
+if le get src sub slot 1 value
+break
+end
+put src slot get src sub slot 1
+slot = sub slot 1
+end
+put src slot value
+end
+fn dq_timing to int
+targets = new ulong 100 0
+stops = new ulong 100 0
+app = dq_app ns vd_calc
+if not dq_command ns dq_test app
+ret 181
+end
+if not dq_until 0 VD_MARK
+ret 182
+end
+for i ulong 100
+poolid = pool_push
+stamp = clockms
+if not dq_command ns dq_test app
+ret 183
+end
+for j ulong 50
+vg_pulse
+if eq vd_get 0 0 VD_MARK
+break
+end
+end
+if ne vd_get 0 0 VD_MARK
+ret 184
+end
+dq_sort targets i sub clockms stamp
+stamp = clockms
+av_stop_all
+if or ne vd_get 0 0 0 ne get av 20 0
+ret 185
+end
+dq_sort stops i sub clockms stamp
+pool_exit poolid
+end
+sayline dq_feedback
+dq_num get targets 94
+sayline dq_cancelms
+dq_num get stops 98
+sayline dq_denominator
+ret 0
+end
+fn dq_surface to int
+wh = new uchar 16 0
+items = new ulong 128 0
+if not ax_trust false
+ret 186
+end
+app = dq_app ns av_id
+if eq app 0
+ret 187
+end
+appref = mcall get aaapi 2 and send0 app ax_runid 4294967295 0 0 0
+listid = ax_attr appref ax_wins 3
+checkidle = envset dq_idle
+safeidle = and eq send0 listid obs_count 1 eq and send0 app ax_isactive 1 0
+muted = false
+winid = ulong 0
+for j ulong 12
+if ge j send0 listid obs_count
+break
+end
+cur = send1 listid obs_index j
+if ax_pair cur ax_size 2 ulong libptr wh 0 16
+if and eq bitcast f64 le64 wh 0 408.0f64 eq bitcast f64 le64 wh 8 54.0f64
+winid = cur
+end
+end
+end
+if eq winid 0
+sayline dq_ui_absent
+ret 188
+end
+put items 0 keep winid
+n = ulong 1
+btn = ulong 0
+inputid = ulong 0
+for j ulong 128
+if ge j n
+break
+end
+el = get items j
+if ax_isrole el ns vd_text
+inputid = add inputid 1
+if checkidle
+if or vd_flag el vd_active true not vd_attr_same el vd_val ns blank 2
+ret 231
+end
+if not vd_attr_same el dq_placeholder ns av_talk 2
+ret 232
+end
+end
+else
+if ax_isrole el ns ax_button
+btn = add btn 1
+if checkidle
+if or vd_attr_same el dq_help ns av_mic_label 2 vd_attr_same el ax_name ns av_mic_label 2
+muted = true
+end
+end
+end
+children = ax_attr el ax_child 3
+for k ulong 128
+if or ge k send0 children obs_count ge n 128
+break
+end
+put items n keep send1 children obs_index k
+n = add n 1
+end
+ax_drop children
+end
+drop_obj el
+end
+ax_drop listid
+ax_drop appref
+if or ne inputid 1 lt btn 4
+dq_num inputid
+dq_num btn
+ret 189
+end
+sayline dq_surface_ok
+if checkidle
+if not safeidle
+ret 233
+end
+if not muted
+ret 234
+end
+sayline dq_idleok
+end
+ret 0
+end
+fn dq_close_fixture bundleid ulong suffix ulong to bool
+app = dq_app bundleid
+if eq app 0
+ret true
+end
+if ne and send0 app ax_isactive 1 0
+sayline dq_denyfocus
+ret false
+end
+pid = and send0 app ax_runid 4294967295
+a = mcall get aaapi 2 pid 0 0 0
+w = ax_attr a ax_main 1
+if eq w 0
+ax_drop a
+ret true
+end
+url = ax_attr w ax_doc 2
+if not dq_owns url suffix
+sayline dq_denypath
+ret false
+end
+note AppKit publishes AXEdited on the close button. An absent flag refuses closure.
+buttonid = ax_attr w dq_close 1
+if or ne ax_pidof w pid vd_flag buttonid dq_edited true
+sayline dq_denystate
+ret false
+end
+if ns_same bundleid ns ax_edit
+txt = ax_attr a ax_focus 1
+if not vd_attr_same txt vd_val ns dq_base 2
+ret false
+end
+ax_drop txt
+end
+if not and vd_attr_same buttonid ax_win w 1 vd_attr_same a ax_main w 1
+sayline dq_denyclose
+ret false
+end
+if or vd_flag buttonid dq_edited true not vd_attr_same w ax_doc url 2
+ret false
+end
+if or ne and send0 app ax_isactive 1 0 not vd_attr_same w dq_close buttonid 1
+ret false
+end
+rc = mcall get aaapi 6 buttonid ns ax_press 0 0
+if status_ok rc
+for i ulong 30
+if not vd_attr_same a ax_main w 1
+sayline dq_closed
+ret true
+end
+slept = mcall osfn dq_slow 10000 0 0 0
+end
+end
+ret false
+end
+fn dq_gifprops prop view uchar * value ulong to ulong
+item = send2 cls obs_options ax_dict value am_sym prop
+ret send2 cls obs_options ax_dict item am_sym dq_gifdict
+end
+fn dq_bitmap cv ulong to ulong
+r = new uchar 128 0
+cmd0 cv sl_layout
+be64 r 0 cv
+be64 r 8 sel sl_bmp
+rectregs r 0 0 408 54
+rep = bitcast ulong libcall get rt 2 r 0 128
+if eq rep 0
+ret 0
+end
+be64 r 0 cv
+be64 r 8 sel sl_cache
+be64 r 16 rep
+rectregs r 0 0 408 54
+rc = libcall get rt 2 r 0 128
+ret send0 rep obs_sck
+end
+fn dq_appearance nameid view uchar * fileid view uchar * to bool
+w = get av 1
+appearance = send1 cls ns_appearance sl_appearance ns nameid
+if eq appearance 0
+ret false
+end
+set1 w sl_setappearance appearance
+ret write_snapshot send0 w sl_view ns fileid 408 54
+end
+note Render the actual accessory views offscreen. No microphone or global input.
+fn dq_motion_check to int
+if eq framework dq_imageio 0
+ret 201
+end
+url = send1 cls ns_url sl_pathurl ns dq_gif
+dst = mcall osfn dq_destination url ns dq_giftype 120 0
+if eq dst 0
+ret 202
+end
+prop = dq_gifprops dq_loop send1 cls am_number am_nval 0
+rc = mcall osfn dq_settings dst prop 0 0
+attributes = dq_gifprops dq_framewait real1 cls am_number vd_number 0.04f64 0
+cv = send0 get av 1 sl_view
+for i ulong 120
+poolid = pool_push
+if eq i 34
+put cfg 2 1
+end
+if eq i 86
+put cfg 2 0
+put cfg 13 1
+end
+if eq i 105
+put cfg 13 0
+end
+for k ulong 5
+t = add mul f32 i 0.51f32 mul f32 k 0.95f32
+put meter add k 11 ulong add 18.0f32 mul 16.0f32 fast_sin t
+end
+vi_chrome mul i 40 true and ge i 10 lt i 34 add 261.0f64 mul f64 i 1.79f64 24.0f64
+av_activity
+im = dq_bitmap cv
+if eq im 0
+ret 203
+end
+rc = mcall osfn dq_addframe dst im attributes 0
+if and eq i 30 lt get vi_pose 1 1.0f64
+ret 204
+end
+pool_exit poolid
+end
+ok = mcall osfn dq_finalize dst 0 0 0
+rc = mcall osfn a_release dst 0 0 0
+if eq and ok 1 0
+ret 205
+end
+put cfg 2 1
+vi_chrome 8800 false true 301.0f64 22.0f64
+av_activity
+if or ne get vi_pose 1 0.0f64 ne get vi_view 9 21
+ret 206
+end
+if not write_snapshot cv ns dq_still 408 54
+ret 207
+end
+put cfg 2 0
+vi_chrome 9900 false false 0.0f64 0.0f64
+av_activity
+if not dq_appearance sl_dark dq_dark
+ret 208
+end
+if not dq_appearance sl_aqua dq_light
+ret 209
+end
+if not dq_appearance sl_contrast dq_contrast
+ret 210
+end
+sayline dq_imageok
+ret 0
+end
+fn dq_correction to int
+va_select 64
+vf_queue ns dq_independent 0 0 0 0
+otherid = get vf_row 17
+va_select 128
+vf_queue ns dq_yesterday 0 0 0 0
+former = get vf_row 33
+put vf_run 0 3
+put qb_in 0 former
+put vf_row 32 2
+publish 41 former
+publish 42 1
+if not dq_command ns dq_tuesday 0
+ret 211
+end
+if or ne get vf_row 32 1 le get vf_row 33 former
+ret 212
+end
+if eq and send1 get vf_row 36 obs_contains ns dq_tuesday 1 0
+ret 213
+end
+if or ne get vf_row 17 otherid ne acquire 41 0
+ret 214
+end
+put qb_live 0 65
+put qb_final 0 65
+put qb_out 1 1
+publish 43 former
+publish 42 2
+vf_preview
+vf_finished
+if or ne get vf_row 40 0 ne get vf_row 32 1
+ret 215
+end
+if or ne get voicejobs 6 0 not ns_same get ui 41 ns vf_wait
+ret 216
+end
+if not dq_command ns dq_abort 0
+ret 217
+end
+if or ne get vf_row 16 0 ne get vf_row 32 1
+ret 218
+end
+vf_halt
+sayline dq_revised
+ret 0
+end
+fn dq_safety to int
+rc = dq_correction
+if ne rc 0
+ret rc
+end
+am_action 119
+if ne get av 60 1
+ret 192
+end
+if not dq_command ns dq_decline 0
+ret 193
+end
+if or ne vd_get 64 0 0 not ns_same get ui 41 ns av_guided
+ret 194
+end
+am_action 119
+put vs 13 1
+put vs 15 1
+av_stop_all
+publish 188 2
+vs_permission_tick
+if or ne get am_session 8 0 or ne get cfg 2 0 ne get vs 13 0
+ret 195
+end
+put vs 13 1
+put vs 15 1
+am_action 111
+publish 188 2
+vs_permission_tick
+if or ne get cfg 14 1 or ne get vs 13 0 ne get cfg 2 0
+ret 196
+end
+if or ne get cfg 3 0 ne get stages 0 0
+ret 197
+end
+sayline dq_paused
+ret 0
+end
+fn main to int
+if not app_init
+ret 90
+end
+set1 get rt 14 sl_policy 1
+am_accessories
+cmd0 get rt 14 sl_finish
+if envset dq_live_ui
+ret dq_surface
+end
+if envset dq_close_own
+if not ax_trust false
+ret 190
+end
+a = dq_close_fixture ns ax_edit ns dq_trial
+b = dq_close_fixture ns ax_viewer ns dq_pdf
+if not and a b
+sayline dq_protected
+ret 191
+end
+ret 0
+end
+if or envset dq_quant envset dq_qfail
+ret dq_q4
+end
+if or envset dq_voice envset dq_spoken_ax
+ret dq_voices
+end
+put av 0 2
+put rt 18 send1 send0 cls ns_defaults sl_alloc dq_suite ns dq_prefs
+select_theme 0
+if envset dq_movie
+put rt 15 keep am_concat mcall osfn hd_home 0 0 0 0 ns av_assets
+if and register_font fr_med register_font fr_reg
+put cfg 31 0
+end
+av_bar
+ret dq_motion_check
+end
+av_bar
+av_card
+vd_start
+if envset dq_guard
+put cfg 0 1
+ret dq_safety
+end
+if envset dq_bench
+ret dq_timing
+end
+if envset dq_math
+ret dq_sequence
+end
+if envset dq_model
+ret dq_answers
+end
+if envset dq_many
+ret dq_lanes
+end
+if or envset dq_pdf_live envset dq_pdf_scroll
+ret dq_pdf_checks
+end
+if envset dq_panel
+ret dq_bar
+end
+if envset dq_keys
+ret dq_calc_live
+end
+if envset dq_edit
+ret dq_edit_live
+end
+if envset dq_track
+obj = ns dq_test
+if not dq_command obj dq_app ns dq_calc
+ret 40
+end
+if eq vd_get 0 0 0
+sayline dq_fail
+dq_print get ui 41
+vd_set 0 20 add clockms 6000
+vd_set 0 23 get av 23
+ok = vd_attach 0 dq_app ns dq_calc
+if not vd_alive 0
+sayline dq_old
+end
+if vd_window_ok 0
+sayline dq_same
+end
+dq_key vd_get 0 3 ax_sub
+dq_key vd_get 0 3 ax_role
+sayline dq_nl
+ret 41
+end
+sayline dq_ok
+if not dq_until 0 VD_MARK
+dq_print get ui 41
+ret 42
+end
+if not vd_attr_same vd_get 0 4 vd_ident ns dq_digit 2
+ret 44
+end
+if ne get vd_proof 0 IX_VERIFIED
+ret 43
+end
+sayline dq_found
+vd_halt
+ret 0
+end
+ret 0
+end

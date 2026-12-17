@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>AienOSVoice</string>
+  <key>CFBundleIdentifier</key><string>com.aienos.voice</string>
+  <key>CFBundleName</key><string>AienOS Voice</string>
+  <key>CFBundleDisplayName</key><string>AienOS Voice</string>
+  <key>CFBundleIconFile</key><string>AienOS.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.7.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSUIElement</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>AienOS transcribes your spoken requests locally while you enable listening.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>AienOS reads a window you choose for local visual guidance. Voice and Accessibility controls work without sharing.</string>
+</dict>
+</plist>

@@ -1,0 +1,402 @@
+note Bounded breadth-first search. An incomplete tree cannot authorize an activation.
+text vg_role "AXRole"
+text vg_row "AXRow"
+text vg_image "AXImage"
+text vg_link "AXLink"
+text vg_toolbar "AXToolbar"
+text vg_edit "AXTextArea"
+text vg_unknown "AXUnknown"
+text vg_content "AXWebArea"
+text vg_skip "AXSecureTextField"
+text vg_scrollarea "AXScrollArea"
+text vg_pdfpage "AXPage"
+text vg_docgroup "AXSharedDocumentContainer"
+text vg_bad "I can’t safely distinguish this control from the others."
+text vg_large "There are too many controls here to verify a match. Try a smaller window or share it for guidance."
+text vg_hidden "The app moved or hid that control. I removed the marker."
+text vg_point "I found it. My marker won’t intercept your clicks."
+text vg_display "AXStaticText"
+text vg_draft "I’m previewing this target while you speak."
+fn vg_text_rank el ulong attr view uchar * requested ulong weak bool to ulong
+s = ax_attr el attr 2
+if eq s 0
+ret 0
+end
+rank = ulong 0
+if le send0 s sl_length 160
+labelid = send0 s sl_lower
+if ns_same labelid requested
+rank = 4
+else
+if and weak ge send0 requested sl_length 3
+if ne and send1 labelid obs_contains requested 1 0
+rank = 1
+end
+end
+end
+end
+ax_drop s
+ret rank
+end
+fn vg_rank b ulong el ulong roleid ulong to ulong
+op = vd_get b 18
+if eq op IX_SCROLL
+ret 0
+end
+interactive = or or ax_same roleid ns ax_button ax_same roleid ns vd_check or ax_same roleid ns vd_menu ax_same roleid ns vd_pop
+if and eq op IX_PRESS not interactive
+ret 0
+end
+if or ax_same roleid ns ax_field ax_same roleid ns vg_content
+ret 0
+end
+needle = vd_get b 11
+if eq needle 0
+ret 0
+end
+weak = eq op IX_POINT
+rank = vg_text_rank el ax_name needle weak
+if lt rank 4
+k = vg_text_rank el ax_desc needle weak
+if gt k rank
+rank = k
+end
+end
+if lt rank 4
+k = vg_text_rank el vd_ident needle false
+if gt k rank
+rank = k
+end
+end
+if and weak lt rank 4
+if ax_same roleid ns vd_static
+k = vg_text_rank el vd_val needle true
+if gt k rank
+rank = k
+end
+end
+if and ns_same needle ns va_search vd_attr_same el ax_sub ns va_searchrole 2
+rank = 4
+end
+end
+if and gt rank 0 interactive
+rank = add rank 1
+end
+ret rank
+end
+fn vg_match b ulong el ulong rank ulong to void
+if or eq rank 0 lt rank vd_get b 30
+ret
+end
+if not vd_belongs b el
+ret
+end
+if eq rank vd_get b 30
+if not ax_same vd_get b 4 el
+vd_set b 31 add vd_get b 31 1
+end
+ret
+end
+vd_hold b 4 el
+vd_set b 30 rank
+vd_set b 31 1
+end
+fn vg_children b ulong el ulong to void
+listid = ax_attr el ax_child 3
+if eq listid 0
+ret
+end
+n = send0 listid obs_count
+if gt n 384
+vd_set b 32 1
+end
+for i ulong 384
+if ge i n
+break
+end
+node = send1 listid obs_index i
+if not va_enqueue b node
+break
+end
+end
+ax_drop listid
+end
+fn vg_visit b ulong el ulong to void
+roleid = ax_attr el ax_role 2
+if eq roleid 0
+ret
+end
+if or ax_same roleid ns ax_conf ax_same roleid ns vd_text
+if vd_attr_same el ax_sub ns ax_conf 2
+ax_drop roleid
+ret
+end
+end
+op = vd_get b 18
+if and ns_same vd_get b 12 ns ax_viewer ax_same roleid ns vg_pdfpage
+if eq vd_get b 10 0
+vd_hold b 10 el
+end
+vd_set b 33 add vd_get b 33 1
+ax_drop roleid
+ret
+end
+if and eq op IX_SCROLL ax_same roleid ns vg_scrollarea
+bar = ax_attr el vd_scroll 1
+if ne bar 0
+vg_match b bar 4
+ax_drop bar
+end
+end
+if and eq op IX_PRESS ns_same vd_get b 12 ns vd_calc
+if ax_same roleid ns vg_display
+parent = ax_attr el vb_parent 1
+if vd_attr_same parent vd_ident ns vb_input 2
+vd_set b 33 add vd_get b 33 1
+vd_hold b 10 el
+end
+ax_drop parent
+end
+end
+if not ax_same el vd_get b 3
+vg_match b el vg_rank b el roleid
+end
+if not or or ax_same roleid ns ax_field ax_same roleid ns vd_text or ax_same roleid ns vd_static ax_same roleid ns ax_button
+vg_children b el
+end
+ax_drop roleid
+end
+fn vg_next b ulong deadline ulong to bool
+for j ulong 24
+headid = vd_get b 28
+if ge headid vd_get b 29
+ret true
+end
+if ge clockms deadline
+ret false
+end
+idx = add mul b 6 headid
+el = get vd_tree idx
+put vd_tree idx 0
+vd_set b 28 add headid 1
+vg_visit b el
+drop_obj el
+end
+ret false
+end
+fn vg_place b ulong to bool
+el = vd_get b 4
+xy = new uchar 16 0
+wh = new uchar 16 0
+r = new uchar 128 0
+if not ax_pair el ax_at 1 ulong libptr xy 0 16
+ret false
+end
+if not ax_pair el ax_size 2 ulong libptr wh 0 16
+ret false
+end
+width = bitcast f64 le64 wh 0
+height = bitcast f64 le64 wh 8
+if not and and ge width 2.0f64 ge height 2.0f64 and lt width 32768.0f64 lt height 32768.0f64
+ret false
+end
+screens = send0 cls mx_disp mx_screens
+if eq send0 screens obs_count 0
+ret false
+end
+if not mx_read send1 screens obs_index 0 sel mx_window r
+ret false
+end
+sh = bitcast f64 le64 r 88
+x = add bitcast f64 le64 xy 0 mul 0.5f64 width
+y = sub sub sh bitcast f64 le64 xy 8 mul 0.5f64 height
+if not and and gt x -65535.0f64 lt x 65535.0f64 and gt y -65535.0f64 lt y 65535.0f64
+ret false
+end
+if not vr_position b x y width height
+ret false
+end
+vd_set b 27 add clockms 110
+ret true
+end
+fn vg_unique b ulong to bool
+if or ne vd_get b 31 1 ne vd_get b 32 0
+ret false
+end
+el = vd_get b 4
+if and ne vd_get b 44 0 not ax_same el vd_get b 44
+ret false
+end
+if not vd_belongs b el
+ret false
+end
+if eq vd_get b 18 IX_SCROLL
+ret true
+end
+roleid = ax_attr el ax_role 2
+rank = vg_rank b el roleid
+ax_drop roleid
+ret and gt rank 0 eq rank vd_get b 30
+end
+fn vg_point_result b ulong to void
+if not vd_reserve b
+vd_fail b ns vd_blocked
+ret
+end
+if not vg_place b
+vd_fail b ns vg_hidden
+ret
+end
+if vd_result b true
+vd_set b 0 VD_MARK
+vd_set b 20 add clockms 10000
+vd_narrate b ns vd_shown
+if eq vd_get b 37 0
+vd_say b vd_name b am_concat ns vd_here vd_get b 5 true
+end
+end
+end
+fn vg_fallback b ulong to bool
+if or ne vd_get b 18 IX_POINT ne get cfg 3 1
+ret false
+end
+if or ne get ofm 2 vd_get b 17 ne get ofm 7 0
+ret false
+end
+idx = mx_find vd_get b 5
+if or eq idx 0 eq idx 776
+ret false
+end
+if not mx_place_actor idx vd_actor b
+ret false
+end
+vd_say b vd_name b am_concat ns vd_here vd_get b 5 true
+vd_set b 0 VD_CAPTURE
+vd_set b 20 add clockms 2100
+ret true
+end
+fn vg_complete b ulong to void
+vd_release_nodes b
+if not vd_window_ok b
+vd_fail b ns vd_changing
+ret
+end
+if gt vd_get b 31 1
+vd_fail b ns vd_ambiguous
+ret
+end
+if or eq vd_get b 4 0 ne vd_get b 32 0
+if vg_fallback b
+ret
+end
+if ne vd_get b 32 0
+vd_fail b ns vg_large
+else
+vd_fail b ns vd_missing
+end
+ret
+end
+if not vg_unique b
+vd_fail b ns vd_changing
+ret
+end
+if eq vd_get b 18 IX_POINT
+vg_point_result b
+ret
+end
+vd_set b 0 VD_FIND
+end
+fn vg_tick b ulong deadline ulong to void
+idx = div b 64
+if ve_has_draft idx
+if not vd_ax
+ve_drop_draft idx
+end
+end
+expiry = get ve_recent add div b 4 8
+if and ne expiry 0 ge clockms expiry
+ve_clear b
+end
+phaseid = vd_get b 0
+if eq phaseid 0
+ret
+end
+if eq phaseid VD_CAPTURE
+if or ne get cfg 3 1 ge clockms vd_get b 20
+vd_discard b
+end
+ret
+end
+if or not vd_permission ge clockms vd_get b 20
+if eq vd_get b 35 1
+ok = vd_result b false
+else
+if or eq phaseid VD_MARK eq phaseid VD_APPROVE
+vd_discard b
+else
+vd_fail b ns vd_stale
+end
+end
+ret
+end
+if eq phaseid VD_LAUNCH
+va_launch_tick b
+ret
+end
+if not vd_ax
+vd_fail b ns vd_grant
+ret
+end
+if eq phaseid VD_BIND
+if ge clockms vd_get b 27
+va_bind b vd_get b 1
+end
+ret
+end
+if eq phaseid VD_SCAN
+if vg_next b deadline
+vg_complete b
+end
+ret
+end
+if eq phaseid VD_MARK
+if ge clockms vd_get b 27
+if not and vd_window_ok b vg_unique b
+vd_discard b
+ret
+end
+if not vg_place b
+vd_discard b
+end
+end
+ret
+end
+if eq phaseid VD_FIND
+if and ix_write vd_get b 18 or ne get cfg 7 0 ne get voicejobs 0 0
+ret
+end
+if or eq vd_get b 18 IX_PRESS eq vd_get b 18 IX_SCROLL
+vb_prepare b
+else
+ve_prepare b
+end
+end
+if eq phaseid VD_WAIT
+if or eq vd_get b 18 IX_PRESS eq vd_get b 18 IX_SCROLL
+vb_check b
+else
+ve_check b
+end
+end
+end
+fn vg_pulse to void
+deadline = add clockms 9
+for j ulong 4
+idx = get av 26
+put av 26 rem add idx 1 4
+vg_tick mul idx 64 deadline
+if ge clockms deadline
+break
+end
+end
+end

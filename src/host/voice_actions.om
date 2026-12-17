@@ -1,0 +1,393 @@
+note Observable controls only. A button push is never a successful receipt by itself.
+text vb_0 "0"
+text vb_7 "7"
+text vb_calc_bad "I can’t verify the current calculator display. I left the key untouched."
+text vb_digit "0123456789"
+text vb_axis "AXScrollBar"
+text vb_guided "I marked the control. I can’t verify its effect in this app, so please activate it yourself."
+text vb_other "I found the control but can’t observe what it changes."
+text vb_noscroll "This scroll bar cannot move any farther in that direction."
+text vb_popnames "|format|chart|chart type|legend|view|show sidebar|hide sidebar|sidebar|text|style|arrange|table|cell|zoom|show toolbar|hide toolbar|"
+text vb_reset "all clear"
+text vb_source "I used the named control and verified the result in the same app."
+text vb_preview "Preview"
+text vb_wait "Waiting for an observable change"
+text vb_service "I couldn’t safely match this control to the active window."
+text vb_enter "equals"
+text vb_parent "AXParent"
+text vb_input "StandardInputView"
+text vb_erase "delete"
+text vb_result "The display changed."
+text vb_zoom "I verified the new page size in Preview."
+text vb_page "I verified the change in page position."
+text vb_cannotpage "I couldn’t read the page size for this view."
+text vb_unread "I cannot verify the display."
+text vb_unchanged "Nothing changed."
+text vb_safe "I will only point to this control."
+text vb_press "Activate "
+text vb_unknown "Unverified"
+text vb_ready "Ready for review"
+text vb_help "Try pressing a digit in Calculator."
+fn vb_number x ulong to f64
+r = new uchar 128 0
+if not mx_read x sel vd_double r
+ret -2.0f64
+end
+ret bitcast f64 le64 r 64
+end
+fn vb_names names view uchar * value ulong to bool
+if eq value 0
+ret false
+end
+if ne and send1 value obs_contains ns va_pipe 1 0
+ret false
+end
+s = am_concat ns va_pipe am_concat value ns va_pipe
+ret ne and send1 ns names obs_contains s 1 0
+end
+fn vb_normal s ulong to ulong
+buf = new uchar 512 0
+cleanbuf = new uchar 512 0
+n = copyutf s buf
+if eq n 0
+ret 0
+end
+i = ulong 0
+pos = ulong 0
+while lt i n bound 512
+ch = get buf i
+if and eq ch 226 lt add i 2 n
+hi = get buf add i 1
+lo = get buf add i 2
+if or and eq hi 128 or and ge lo 139 le lo 143 eq lo 175 and eq hi 129 and ge lo 166 le lo 169
+i = add i 3
+continue
+end
+end
+if and gt ch 32 ne ch 44
+put cleanbuf pos ch
+pos = add pos 1
+end
+i = add i 1
+end
+if eq pos 0
+ret 0
+end
+ret ns cleanbuf
+end
+fn vb_display b ulong to ulong
+el = vd_get b 10
+if not vd_belongs b el
+ret 0
+end
+val = ax_attr el vd_val 2
+result = vb_normal val
+ax_drop val
+ret result
+end
+fn vb_readable b ulong to bool
+if eq vd_get b 33 1
+parent = ax_attr vd_get b 10 vb_parent 1
+known = vd_attr_same parent vd_ident ns vb_input 2
+ax_drop parent
+ret known
+end
+ret false
+end
+fn vb_calc_match b ulong s ulong to bool
+if vq_active b
+ret ns_same s get vq 9
+end
+if or eq s 0 ns_same s vd_get b 8
+ret false
+end
+key = vd_get b 11
+if and eq send0 key sl_length 1 ne and send1 ns vb_digit obs_contains key 1 0
+returnid = send2 s mx_slice sub send0 s sl_length 1 1
+ret ns_same returnid key
+end
+if or ns_same key ns vb_reset ns_same key ns va_clear
+ret ns_same s ns vb_0
+end
+ret true
+end
+fn vb_scroll_value el ulong to f64
+v = vd_number_attr el vd_val false
+value = vb_number v
+ax_drop v
+ret value
+end
+fn vb_read b ulong to ulong
+sizebuf = new uchar 16 0
+kind = vd_get b 40
+el = vd_get b 4
+if eq kind 1
+ret keep vb_display b
+end
+if eq kind 2
+ret vd_number_attr el vd_val false
+end
+if eq kind 3
+ret vd_number_attr el vd_val true
+end
+if eq kind 4
+ret vd_number_attr el vd_expanded true
+end
+if eq kind 5
+page = vd_get b 10
+if not ax_pair page ax_size 2 ulong libptr sizebuf 0 16
+ret 0
+end
+width = bitcast f64 le64 sizebuf 0
+if not and gt width 0.0f64 lt width 100000.0f64
+ret 0
+end
+ret keep real1 cls am_number vd_number width 0
+end
+ret 0
+end
+fn vb_validate b ulong to bool
+if vq_active b
+if not vq_current b
+ret false
+end
+end
+if not vd_window_ok b
+ret false
+end
+if not vg_unique b
+ret false
+end
+if not vd_flag vd_get b 4 vd_enabled true
+ret false
+end
+s = vb_read b
+same = ax_same s vd_get b 8
+drop_obj s
+ret and same vd_permission
+end
+fn vb_apply b ulong to void
+if not vb_validate b
+vd_fail b ns vd_changing
+ret
+end
+vd_set b 20 add clockms 2000
+if not vd_reserve b
+vd_fail b ns vd_blocked
+ret
+end
+if not and vb_validate b eq vd_policy b 1 0 IX_STAGED
+ok = vd_result b false
+ret
+end
+vd_set b 0 VD_WAIT
+vd_set b 27 add clockms 35
+el = vd_get b 4
+rc = ulong 1
+if eq vd_get b 40 2
+rc = mcall get aaapi 4 el ns vd_val vd_get b 9 0
+else
+rc = mcall get aaapi 6 el ns ax_press 0 0
+end
+if not status_ok rc
+ok = vd_result b false
+end
+end
+fn vb_scroll b ulong to void
+el = vd_get b 4
+if not and ax_isrole el ns vb_axis ve_writable el vd_val
+vd_fail b ns vd_location
+ret
+end
+vd_set b 40 2
+vd_set b 8 vb_read b
+val = vb_number vd_get b 8
+if not and ge val 0.0f64 le val 1.0f64
+vd_fail b ns vd_location
+ret
+end
+next = add val 0.24f64
+if eq vd_get b 24 2
+next = sub val 0.24f64
+end
+if ge vd_get b 24 3
+if or not ns_same vd_get b 12 ns ax_viewer le vd_get b 33 1
+vd_fail b ns vb_cannotpage
+ret
+end
+step = div 1.0f64 f64 sub vd_get b 33 1
+next = add val step
+if eq vd_get b 24 4
+next = sub val step
+end
+end
+if gt next 1.0f64
+next = 1.0f64
+end
+if lt next 0.0f64
+next = 0.0f64
+end
+if eq next val
+vd_fail b ns vb_noscroll
+ret
+end
+vd_hold b 9 real1 cls am_number vd_number next 0
+vb_apply b
+end
+fn vb_guide b ulong to void
+if vg_place b
+vd_set b 0 VD_MARK
+vd_set b 20 add clockms 10000
+vd_say b vd_name b ns vb_guided false
+else
+vd_fail b ns vb_other
+end
+end
+fn vb_permitted bid ulong to bool
+if or ns_same bid ns vd_numbers ns_same bid ns vd_keynote
+ret true
+end
+if or ns_same bid ns vd_notes ns_same bid ns vd_pages
+ret true
+end
+ret or or ns_same bid ns vd_finder ns_same bid ns vd_safari or ns_same bid ns ax_edit ns_same bid ns ax_viewer
+end
+fn vb_prepare b ulong to void
+if eq vd_get b 18 IX_SCROLL
+vb_scroll b
+ret
+end
+el = vd_get b 4
+key = vd_get b 11
+bid = vd_get b 12
+if ns_same bid ns vd_calc
+if and ne get vq 0 0 not vq_active b
+vd_fail b ns vq_busy
+ret
+end
+if not vb_names va_calcroles key
+vq_stop b
+vb_guide b
+ret
+end
+if or not vb_readable b not ax_isrole el ns ax_button
+vd_fail b ns vd_nodisplay
+ret
+end
+vd_set b 40 1
+vd_set b 8 vb_read b
+if eq vd_get b 8 0
+vd_fail b ns vb_calc_bad
+ret
+end
+if vq_active b
+if not vq_prepare b
+if eq get vq 1 1
+vd_fail b ns vq_used
+else
+vd_fail b ns vq_change
+end
+ret
+end
+end
+if and ns_same key ns vb_reset ns_same vd_get b 8 ns vb_0
+vd_fail b ns vb_unchanged
+ret
+end
+if or or ns_same key ns vb_reset ns_same key ns va_clear ns_same key ns vb_erase
+ve_stage b
+ret
+end
+vb_apply b
+ret
+end
+if and vb_permitted bid vb_names vb_popnames key
+if ax_isrole el ns vd_check
+vd_set b 40 3
+else
+vd_set b 40 4
+end
+vd_set b 8 vb_read b
+if ne vd_get b 8 0
+ok = vg_place b
+ve_stage b
+ret
+end
+end
+if and ns_same bid ns ax_viewer or ns_same key ns ax_zoomin ns_same key ns ax_zoomout
+if and ne vd_get b 10 0 ax_isrole el ns ax_button
+vd_set b 40 5
+vd_set b 8 vb_read b
+if ne vd_get b 8 0
+vb_apply b
+ret
+end
+end
+end
+vb_guide b
+end
+fn vb_check b ulong to void
+if lt clockms vd_get b 27
+ret
+end
+vd_set b 27 add clockms 55
+if not and vd_window_ok b vd_belongs b vd_get b 4
+ok = vd_result b false
+ret
+end
+s = vb_read b
+if eq s 0
+ret
+end
+kind = vd_get b 40
+before = vd_get b 8
+changed = not ax_same s before
+if eq kind 1
+changed = vb_calc_match b s
+end
+if eq kind 2
+value = vb_number s
+prev = vb_number before
+changed = and ge value 0.0f64 le value 1.0f64
+if or eq vd_get b 24 1 eq vd_get b 24 3
+changed = and changed gt value prev
+else
+changed = and changed lt value prev
+end
+end
+if or eq kind 3 eq kind 4
+changed = ne and send0 s vd_bool 1 and send0 before vd_bool 1
+end
+if eq kind 5
+if ns_same vd_get b 11 ns ax_zoomin
+changed = gt vb_number s vb_number before
+else
+changed = lt vb_number s vb_number before
+end
+end
+if changed
+if vd_result b true
+if vq_active b
+vq_advance b s
+drop_obj s
+ret
+end
+body = ns vd_buttonok
+why = ns va_verify
+if eq kind 1
+body = am_concat ns vd_contents s
+end
+if eq kind 2
+body = ns vd_scrolled
+why = ns va_scroll
+end
+if eq kind 5
+body = ns vb_zoom
+end
+vd_narrate b why
+vd_say b vd_name b body true
+vd_discard b
+end
+end
+drop_obj s
+end

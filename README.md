@@ -4,6 +4,25 @@ AienOS is an operating environment and freestanding ARMv8-A EL2 hypervisor writt
 
 > **Current status (research-grade, Milestones 1-5 of 5 landed):** Consolidated Pure-Omega AienOS repository passing `19/19` `OM3_AEGIS` (`COLD_PROVED`) + `omega-inspector scan --strict` (`CLEAN`), `12/12` QEMU ARM64 EL2 tests (`8/8` Stage-2 isolation + `4/4` converged virtual Mac board with zero macOS host APIs), full `el2kernel01` boot with LLM + Whisper Q8 + Kokoro Q8 + Darwin Mach-O compatibility (`exit=0`, plus 1-bit tamper rejections `exit=46`), and live Apple XNU entry (`0x7602c480` -> `0x76978000`, `XNU handoffs 1`) on `macboard.raw` after resolving `mBoot` `iBoot Panic: 1205`. Full macOS userspace/GFX bring-up and physical Apple Silicon J413 bare-metal boot remain explicitly `BLOCKED_HARDWARE` / future work.
 
+## AienOS Voice for Mac
+
+![The floating AienOS bar with a text field, microphone, stop and menu](docs/voice/bar.png)
+
+Use the offline Mac preview from the app you are working in. Type **open Calculator**,
+then **point to seven**. With the marker visible, **click it** activates the key and
+checks the display. The square stops work and mutes listening.
+
+With the [local resources and build tools](docs/AIENOS-VOICE.md#build-and-run) available, run
+
+```sh
+make -j2 voice-app
+open -g "build/AienOS Voice.app"
+```
+
+See the [voice and control guide](docs/AIENOS-VOICE.md), [motion preview](docs/voice/motion.gif)
+and [verification record](docs/evidence/interaction-voice.md). The separate Guidance Trial
+is a development fixture.
+
 ## What Is Verified Today
 
 | Component | Scope Label | Evidence | What Remains Open |

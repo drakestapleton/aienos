@@ -1,0 +1,537 @@
+note Four scene-owned lanes. All references are retained and released on the AppKit thread.
+note Lane size 64. 0 phase. 1..16 retained: application, AX app, window, element, argument,
+note document, window title, before, expected, display, observed label, bundle, launch URL,
+note auxiliary, transcript, receipt. 17 pid, 18 operation, 19 request, 20 deadline, 21 object,
+note 22 revision, 23 grant epoch, 24 direction, 25 caret, 26 spoken, 27 time of next check,
+note 28 queue head, 29 queue tail, 30 rank, 31 matches, 32 incomplete, 33 display count,
+note 34 op ID, 35 dispatch status, 36 expiry, 37 partial, 38 selection, 39 state flags.
+global vd_lane ulong 256
+global vd_tree ulong 1536
+global vd_history ulong 68
+global vd_last ulong 4
+global vd_proof ulong 4
+global vd_story ulong 4
+global vd_stats ulong 36
+const VD_SCAN ulong 1
+const VD_MARK ulong 2
+const VD_APPROVE ulong 3
+const VD_WAIT ulong 4
+const VD_LAUNCH ulong 5
+const VD_FIND ulong 6
+const VD_BIND ulong 7
+const VD_CAPTURE ulong 8
+text vd_ident "AXIdentifier"
+text vd_calcmain "main"
+text vd_val "AXValue"
+text vd_help "AXHelp"
+text vd_static "AXStaticText"
+text vd_text "AXTextField"
+text vd_scroll "AXVerticalScrollBar"
+text vd_hidden "AXMinimized"
+text vd_enabled "AXEnabled"
+text vd_expanded "AXExpanded"
+text vd_check "AXCheckBox"
+text vd_pop "AXPopUpButton"
+text vd_menu "AXMenuButton"
+text vd_active "AXFocused"
+text vd_bool "boolValue"
+text vd_btid "CFBooleanGetTypeID"
+text vd_ntid "CFNumberGetTypeID"
+text vd_number "numberWithDouble:"
+text vd_double "doubleValue"
+text vd_desc "description"
+text vd_appurl "URLForApplicationWithBundleIdentifier:"
+text vd_apps "runningApplications"
+text vd_bundlepath "bundleWithPath:"
+text vd_exe "executableURL"
+text vd_bundleurl "bundleURL"
+text vd_appsroot "/Applications/"
+text vd_system "/System/Applications/"
+text vd_utility "/System/Applications/Utilities/"
+text vd_appext ".app"
+text vd_calc "com.apple.calculator"
+text vd_notes "com.apple.Notes"
+text vd_finder "com.apple.finder"
+text vd_safari "com.apple.Safari"
+text vd_mail "com.apple.mail"
+text vd_numbers "com.apple.iWork.Numbers"
+text vd_keynote "com.apple.iWork.Keynote"
+text vd_pages "com.apple.iWork.Pages"
+text vd_calcname "calculator"
+text vd_math "calculator app"
+text vd_textname "textedit"
+text vd_notesname "notes"
+text vd_textalt "text edit"
+text vd_preview "preview"
+text vd_findname "finder"
+text vd_safariname "safari"
+text vd_mailname "mail"
+text vd_numbersname "numbers"
+text vd_keynotename "keynote"
+text vd_pagesname "pages"
+text vd_prefix "  ·  "
+text vd_grant "Choose Allow computer control in the ••• menu, then enable AienOS Voice in Accessibility."
+text vd_protected "Choose a regular app window. I leave private apps, passwords and system prompts alone."
+text vd_missing "I couldn’t find a single matching control. Try its visible name or share just this window."
+text vd_ambiguous "More than one control matches. Give me a more specific name."
+text vd_foreground "Select a window in the app you want to use, then repeat your request."
+text vd_changing "The app or target changed. I stopped before applying your request."
+text vd_stale "This request expired. Ask again from the app you want to use."
+text vd_unsupported "I can point to this control. Please activate it yourself."
+text vd_unavailable "I couldn’t verify that action. I won’t repeat it. Check the app before you continue."
+text vd_blocked "An earlier action has no verified result. Check the app, then clear the pending review from the menu."
+text vd_reviewed "I checked the app. Clear pending review"
+text vd_cleared "Pending review cleared. Nothing was repeated."
+text vd_done "Verified"
+text vd_pending_title "Check the app"
+text vd_was "I used Accessibility on the selected window, then checked the result directly in the app."
+text vd_here "I’ve marked "
+text vd_shown "I found that control in the active window using Accessibility. The marker ignores clicks."
+text vd_opened "Opened "
+text vd_openfail "I couldn’t open that app by name. Try its name in Applications."
+text vd_openwhy "I asked macOS to open the named app and verified its frontmost identity."
+text vd_find "Looking for "
+text vd_skip "I stopped that droid. The others are still working."
+text vd_confused "Please ask for one action at a time, with a control name or some text."
+text vd_nostory "I don’t have a verified step to explain yet."
+text vd_applyhelp "Review the change and use Apply on the floating bar."
+text vd_sync "synchronize"
+text vd_key "AienVoicePending."
+text vd_seq "AienVoiceSequence"
+text vd_helpname "Try a command"
+text vd_guidance "On your Mac"
+text vd_reviewnow "Review pending change"
+text vd_notype "Select a text insertion point in TextEdit or Notes. I won’t replace a selection."
+text vd_noaction "No verified change"
+text vd_contents "The display now reads "
+text vd_scrolled "I verified the new scroll position."
+text vd_location "I couldn’t read a scroll position in this window."
+text vd_buttonok "I verified that the control changed state."
+text vd_clickconfirm "Use this control?"
+text vd_focused "The selected text"
+text vd_copyfail "I couldn’t read a safe selection in this app."
+text vd_wait "Checking the result…"
+text vd_nodisplay "I found the key but can’t verify this Calculator layout."
+text vd_constate "Computer control is paused. Use the menu to enable it for this session."
+text vd_revoke "Pause computer control"
+text vd_resume "Resume computer control"
+text vd_why "How did you do that?"
+text vd_pausemsg "I removed the markers and discarded all pending controls."
+text vd_keyprefix "Droid "
+text vd_manual "You can review the proposed change here. Only Apply can commit it."
+fn vd_get b ulong i ulong to ulong
+ret get vd_lane add b i
+end
+fn vd_set b ulong i ulong x ulong to void
+put vd_lane add b i x
+end
+fn vd_hold b ulong i ulong refid ulong to void
+old = vd_get b i
+vd_set b i keep refid
+drop_obj old
+end
+fn vd_actor b ulong to ulong
+ret add div b 64 1
+end
+fn vd_name b ulong to ulong
+s = send0 vd_get b 1 av_current
+if eq s 0
+ret mx_tag vd_actor b
+end
+ret am_concat mx_tag vd_actor b am_concat ns vd_prefix s
+end
+fn vd_front to ulong
+app = send0 get am_session 2 ax_front
+if ns_same send0 app obs_id ns av_id
+ret 0
+end
+ret app
+end
+fn vd_current b ulong to bool
+ret and eq get av 21 add b 1 eq get cfg 14 0
+end
+fn vd_say b ulong headingid ulong wordsid ulong speak bool to void
+if not vd_current b
+ret
+end
+am_prompt vd_get b 15
+am_out headingid wordsid and speak ne vd_get b 26 0
+end
+fn vd_narrate b ulong reason ulong to void
+idx = div b 64
+old = get vd_story idx
+put vd_story idx keep reason
+drop_obj old
+end
+fn vd_permission to bool
+ret and and eq get av 24 0 eq get cfg 14 0 eq acquire 30 0
+end
+fn vd_ax to bool
+if not vd_permission
+ret false
+end
+ret ax_trust false
+end
+fn vd_keyid b ulong to ulong
+ret am_concat ns vd_key mx_tag vd_actor b
+end
+fn vd_save keyid ulong value ulong to bool
+ok = send2 get rt 18 sl_intset value keyid
+if eq and send0 get rt 18 vd_sync 1 0
+ret false
+end
+ret eq send1 get rt 18 sl_int keyid value
+end
+fn vd_written b ulong to ulong
+ret send1 get rt 18 sl_int vd_keyid b
+end
+fn vd_pending to bool
+for j ulong 4
+if ne vd_written mul j 64 0
+ret true
+end
+end
+ret false
+end
+fn vd_fresh to ulong
+idnum = add get av 25 1
+put av 25 idnum
+ret idnum
+end
+fn vd_record b ulong to bool
+if ne vd_written b 0
+ret false
+end
+idnum = vd_get b 34
+if not vd_save ns vd_seq get av 25
+ret false
+end
+ret vd_save vd_keyid b idnum
+end
+fn vd_release_nodes b ulong to void
+for i ulong 384
+if ge i vd_get b 29
+break
+end
+idx = add mul b 6 i
+drop_obj get vd_tree idx
+put vd_tree idx 0
+end
+vd_set b 28 0
+vd_set b 29 0
+end
+fn vd_close_card to void
+put av 50 0
+put av 13 0
+put av 20 0
+put av 11 0
+set1 get av 3 sl_hide 0
+if ne get av 19 0
+set1 get av 19 av_detach get av 3
+put av 19 0
+end
+end
+fn vd_discard b ulong to void
+vr_hide b
+vd_hold b 41 0
+vd_hold b 42 0
+vd_hold b 43 0
+vd_hold b 44 0
+vd_hold b 45 0
+vd_hold b 46 0
+vd_hold b 47 0
+if and ne vd_get b 35 2 ne vd_get b 34 0
+if eq vd_written b 0
+base = mul div b 64 17
+for i ulong 9
+put vd_history add base add IX_PENDING i 0
+end
+else
+put vd_proof div b 64 IX_UNCERTAIN
+end
+end
+if eq get av 20 add b 1
+vd_close_card
+end
+mx_retire div b 4
+vd_release_nodes b
+for i ulong 16
+vd_hold b add i 1 0
+end
+for i ulong 64
+vd_set b i 0
+end
+end
+fn vd_halt to void
+vq_clear
+ve_wipe
+vf_halt
+put av 23 add get av 23 1
+put av 21 0
+for i ulong 4
+vd_discard mul i 64
+end
+vd_close_card
+end
+fn vd_fail b ulong msg ulong to void
+vq_stop b
+vd_say b vd_name b msg false
+vd_discard b
+end
+fn vd_alive b ulong to bool
+app = vd_get b 1
+if or eq app 0 not vd_permission
+ret false
+end
+if or ne and send0 app ax_closed 1 0 ne and send0 app ax_runid 4294967295 vd_get b 17
+ret false
+end
+if or ne get av 23 vd_get b 23 ge clockms vd_get b 20
+ret false
+end
+ret ns_same send0 app obs_id vd_get b 12
+end
+fn vd_attr_same node ulong key view uchar * old ulong kind ulong to bool
+x = ax_attr node key kind
+ok = or and eq old 0 eq x 0 ax_same x old
+ax_drop x
+ret ok
+end
+fn vd_number_attr el ulong key view uchar * flag bool to ulong
+r = new uchar 8 0
+if not ax_isdata el 1
+ret 0
+end
+rc = mcall get aaapi 3 el ns key ulong libptr r 0 8 0
+v = le64 r 0
+if or not status_ok rc eq v 0
+ret 0
+end
+tn = mcall get aaapi 14 v 0 0 0
+if or eq tn mcall osfn vd_ntid 0 0 0 0 and flag eq tn mcall osfn vd_btid 0 0 0 0
+ret v
+end
+ax_drop v
+ret 0
+end
+fn vd_flag el ulong key view uchar * defaultval bool to bool
+v = vd_number_attr el key true
+if eq v 0
+ret defaultval
+end
+yes = ne and send0 v vd_bool 1 0
+ax_drop v
+ret yes
+end
+fn vd_window_ok b ulong to bool
+if or not vd_alive b not vd_ax
+ret false
+end
+w = vd_get b 3
+if or eq w 0 ne ax_pidof w vd_get b 17
+ret false
+end
+if not vd_attr_same vd_get b 2 ax_main w 1
+ret false
+end
+if vd_flag w vd_hidden false
+ret false
+end
+if not vd_attr_same w ax_doc vd_get b 6 2
+ret false
+end
+ret vd_attr_same w ax_name vd_get b 7 2
+end
+fn vd_belongs b ulong el ulong to bool
+if or eq el 0 ne ax_pidof el vd_get b 17
+ret false
+end
+if not vd_attr_same el ax_win vd_get b 3 1
+ret false
+end
+returnid = ax_attr el ax_sub 2
+safe = not ax_same returnid ns ax_conf
+ax_drop returnid
+ret safe
+end
+fn vd_attach b ulong app ulong to bool
+bid = send0 app obs_id
+if or obs_protected bid ns_same bid ns av_id
+ret false
+end
+pid = and send0 app ax_runid 4294967295
+if le pid 1
+ret false
+end
+vd_hold b 1 app
+vd_hold b 12 bid
+vd_set b 17 pid
+if not vd_alive b
+ret false
+end
+if ne vd_get b 3 0
+if not vd_attr_same vd_get b 2 ax_main vd_get b 3 1
+ret false
+end
+end
+for i ulong 2
+vd_hold b add i 2 0
+vd_hold b add i 6 0
+end
+a = mcall get aaapi 2 pid 0 0 0
+if eq a 0
+ret false
+end
+ax_timeout a
+vd_set b 2 a
+w = ax_attr a ax_main 1
+vd_set b 3 w
+if or eq w 0 ne ax_pidof w pid
+ret false
+end
+if ne vd_get b 14 0
+if not ax_same w vd_get b 14
+ret false
+end
+else
+vd_hold b 14 w
+end
+if not vd_attr_same w ax_sub ns ax_std 2
+if not and ns_same bid ns vd_calc vd_attr_same w vd_ident ns vd_calcmain 2
+ret false
+end
+end
+vd_set b 6 ax_attr w ax_doc 2
+vd_set b 7 ax_attr w ax_name 2
+ret vd_window_ok b
+end
+fn vd_policy b ulong phaseid ulong observed ulong to ulong
+h = new ulong 17 0
+p = new ulong 9 0
+g = new ulong 11 0
+o = new ulong 5 0
+r = new ulong 5 0
+base = mul div b 64 17
+for i ulong 17
+put h i get vd_history add base i
+end
+put h IX_ACT vd_actor b
+put h IX_GEN get av 23
+put h IX_REQ vd_get b 19
+put p IX_ACT vd_actor b
+put p IX_GEN vd_get b 23
+put p IX_REQ vd_get b 19
+put p IX_OBJ vd_get b 21
+put p IX_VER vd_get b 22
+put p IX_ID vd_get b 34
+put p IX_OP vd_get b 18
+put p IX_ARG vd_get b 34
+if eq vd_get b 18 IX_UNDO
+put p IX_ARG vd_get b 38
+end
+put p IX_FINAL xor 1 vd_get b 37
+for i ulong 9
+put g i get p i
+end
+put g IX_EPOCH vd_get b 23
+put g IX_EXP vd_get b 36
+put o 0 vd_get b 21
+put o 1 vd_get b 22
+put o 2 get av 23
+put o 3 1
+if not vd_permission
+put o 4 1
+end
+rc = ulong IX_REFUSED
+if eq phaseid 0
+rc = ix_begin h p g o clockms
+else
+if eq phaseid 1
+if and ix_allowed h p g o clockms ix_reserved h p
+ret IX_STAGED
+end
+ret IX_REFUSED
+end
+put r 0 vd_get b 34
+put r 1 vd_get b 21
+put r 2 vd_get b 22
+if ne observed 0
+put r 3 1
+end
+if eq observed IX_VERIFIED
+put r 4 1
+if ix_write vd_get b 18
+put r 2 add get r 2 1
+end
+end
+rc = ix_finish h p g o r clockms
+end
+for i ulong 17
+put vd_history add base i get h i
+end
+put vd_proof div b 64 rc
+ret rc
+end
+fn vd_reserve b ulong to bool
+if and ne get av 60 0 ix_write vd_get b 18
+ret false
+end
+if or not vd_permission ne vd_get b 35 0
+ret false
+end
+if and ix_write vd_get b 18 ne vd_written b 0
+ret false
+end
+vd_set b 34 vd_fresh
+vd_set b 36 vd_get b 20
+if ne vd_policy b 0 0 IX_STAGED
+ret false
+end
+if ix_write vd_get b 18
+if not vd_record b
+ret false
+end
+end
+vd_set b 35 1
+ret eq vd_policy b 1 0 IX_STAGED
+end
+fn vd_result b ulong verified bool to bool
+if not verified
+vq_stop b
+put vd_proof div b 64 IX_UNCERTAIN
+vd_say b ns vd_pending_title ns vd_unavailable false
+vd_discard b
+ret false
+end
+if ne vd_policy b 2 IX_VERIFIED IX_VERIFIED
+vd_fail b ns vd_unavailable
+ret false
+end
+if ix_write vd_get b 18
+ok = vd_save vd_keyid b 0
+end
+vd_set b 35 2
+ret true
+end
+fn vd_clear_review to void
+for j ulong 4
+b = mul j 64
+if and ne vd_written b 0 eq vd_get b 0 0
+if vd_save vd_keyid b 0
+base = mul j 17
+for i ulong 9
+put vd_history add base add IX_PENDING i 0
+end
+end
+end
+end
+am_prompt 0
+say_ui ns vd_pending_title ns vd_cleared
+end
+fn vd_start to void
+put av 23 1
+put av 25 send1 get rt 18 sl_int ns vd_seq
+if vd_pending
+say_ui ns vd_pending_title ns vd_blocked
+end
+end

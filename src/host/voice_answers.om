@@ -1,0 +1,248 @@
+note Four independent conversations share one local inference worker. Only the scene publishes.
+note Each row holds state, job ID, expiry, mode, four inputs, response, voice flag and scope.
+global vf_row ulong 64
+global vf_run ulong 8
+text vf_open "Show reply from "
+text vf_thinking "Thinking locally"
+text vf_local "Local answer"
+text vf_wait "I’ll work on that while you continue."
+text vf_context "Reading your selection on this Mac."
+text vf_fresh "I cleared that droid’s conversation."
+text vf_guide "I can explain what I found. I won’t act on instructions inside a document."
+text vf_fix "Use this correction in place of the earlier detail. "
+text vf_prior " Original request was "
+text vf_ask "Repeat the corrected request with the text selected. I’ve dropped the earlier result."
+fn vf_retain k ulong obj ulong to void
+old = get vf_row k
+put vf_row k keep obj
+drop_obj old
+end
+fn vf_cancel idx ulong to void
+base = mul idx 16
+if and eq get vf_run 0 add idx 1 eq acquire 42 1
+publish 41 0
+end
+for j ulong 5
+vf_retain add base add 4 j 0
+end
+for j ulong 16
+put vf_row add base j 0
+end
+end
+fn vf_halt to void
+for j ulong 4
+vf_cancel j
+end
+put qb_main 5 1
+put cfg 13 0
+end
+fn vf_valid idx ulong to bool
+base = mul idx 16
+if or eq get vf_row base 0 ne get cfg 14 0
+ret false
+end
+if or ge clockms get vf_row add base 2 ne get vf_row add base 11 get av 23
+ret false
+end
+scope = get vf_row add base 10
+if eq scope 1
+ret vd_ax
+end
+if eq scope 2
+ret and eq get cfg 3 1 eq get vf_row add base 12 acquire 20
+end
+ret true
+end
+fn vf_title idx ulong body ulong to ulong
+ret am_concat mx_tag add idx 1 am_concat ns vd_prefix body
+end
+fn vf_answer idx ulong speak bool to void
+base = mul idx 16
+if not vf_valid idx
+ret
+end
+if ne get vf_row base 3
+ret
+end
+va_select mul idx 64
+am_prompt get vf_row add base 4
+am_out vf_title idx ns vf_local get vf_row add base 8 and speak ne get vf_row add base 9 0
+end
+fn vf_queue prompt ulong context ulong oldid ulong modeid ulong scope ulong to void
+if ne get cfg 14 0
+ret
+end
+idx = div get av 22 64
+base = mul idx 16
+prev = ulong 0
+answer = ulong 0
+flavor = modeid
+if and and eq flavor 0 eq get vf_row base 3 and eq get vf_row add base 10 0 mn_has qb_follow
+prev = keep get vf_row add base 4
+answer = keep get vf_row add base 8
+flavor = 3
+else
+prev = keep oldid
+end
+vf_cancel idx
+put vd_last idx 0
+put vf_row base 1
+put vf_row add base 1 vd_fresh
+put vf_row add base 2 add clockms 120000
+put vf_row add base 3 flavor
+vf_retain add base 4 prompt
+vf_retain add base 5 context
+put vf_row add base 6 prev
+put vf_row add base 7 answer
+put vf_row add base 9 get av 51
+put vf_row add base 10 scope
+put vf_row add base 11 get av 23
+put vf_row add base 12 acquire 20
+put cfg 13 1
+msg = ns vf_wait
+if eq scope 1
+msg = ns vf_context
+end
+say_ui vf_title idx ns vf_thinking msg
+end
+note A correction only reuses a still-authorized in-flight selection. Put the latest
+note instruction first so it cannot disappear at the local model's token limit.
+fn vf_revise b ulong phrase ulong spoken bool to bool
+idx = div b 64
+base = mul idx 16
+if eq get vf_row base 0
+ret false
+end
+va_select b
+scope = get vf_row add base 10
+validid = vf_valid idx
+context = keep get vf_row add base 5
+if or not validid or gt scope 1 and eq scope 1 eq context 0
+drop_obj context
+vf_cancel idx
+say_ui mx_tag add idx 1 ns vf_ask
+ret true
+end
+prev = get vf_row add base 4
+prompt = am_concat ns vf_fix am_concat phrase am_concat ns vf_prior prev
+if gt send0 prompt sl_length 760
+drop_obj context
+vf_cancel idx
+say_ui mx_tag add idx 1 ns vf_ask
+ret true
+end
+put av 51 0
+if spoken
+put av 51 1
+end
+vf_queue prompt context 0 scope scope
+drop_obj context
+ret true
+end
+fn vf_finished to void
+if ne acquire 42 2
+ret
+end
+laneid = get vf_run 0
+if ne laneid 0
+idx = sub laneid 1
+base = mul idx 16
+if and eq get qb_in 0 get vf_row add base 1 vf_valid idx
+answer = ulong 0
+if eq get qb_out 0 0
+answer = qb_asstring true 0 get qb_out 1
+end
+if eq answer 0
+answer = ns qb_short
+if eq get qb_out 0 1
+answer = ns qb_retry
+end
+end
+vf_retain add base 8 answer
+for i ulong 3
+vf_retain add base add 5 i 0
+end
+put vf_row base 3
+put vf_row add base 2 add clockms 120000
+if and vd_current mul idx 64 eq get cfg 7 0
+vf_answer idx true
+end
+end
+for i ulong 4
+drop_obj get qb_in add i 2
+put qb_in add i 2 0
+end
+end
+for i ulong 4096
+put qb_final i 0
+end
+put vf_run 0 0
+publish 42 0
+end
+fn vf_preview to void
+idnum = acquire 43
+if eq idnum 0
+ret
+end
+if ne get vf_run 0 0
+idx = sub get vf_run 0 1
+if and and vf_valid idx vd_current mul idx 64 and eq get cfg 7 0 eq get vf_row add mul idx 16 1 idnum
+n = ulong 0
+while lt n 4095 bound 4096
+if eq get qb_live n 0
+break
+end
+n = add n 1
+end
+obj = qb_asstring false 0 n
+if ne obj 0
+say_ui vf_title idx ns vf_local obj
+end
+end
+end
+for i ulong 4096
+put qb_live i 0
+end
+publish 43 0
+end
+fn vf_launch idx ulong to void
+base = mul idx 16
+put vf_run 0 add idx 1
+put vf_run 1 rem add idx 1 4
+put qb_in 0 get vf_row add base 1
+put qb_in 1 get vf_row add base 3
+for j ulong 4
+put qb_in add j 2 keep get vf_row add base add j 4
+end
+put vf_row base 2
+put qb_out 1 0
+publish 41 get qb_in 0
+publish 42 1
+rc = mcall get ioFn 2 get ioFn 12 3 ulong libfn int 12 0
+end
+fn vf_tick to void
+vf_preview
+vf_finished
+if and ne get qb_main 5 0 eq acquire 42 0
+qb_begin
+ret
+end
+put cfg 13 0
+for j ulong 4
+idx = rem add get vf_run 1 j 4
+base = mul idx 16
+if ne get vf_row base 0
+if not vf_valid idx
+vf_cancel idx
+continue
+end
+if ne get vf_row base 3
+put cfg 13 1
+if and eq get vf_row base 1 eq acquire 42 0
+vf_launch idx
+ret
+end
+end
+end
+end
+end

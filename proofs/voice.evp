@@ -1,0 +1,37 @@
+; Load after admission.evp. Predicates are obligations on the adapter's inputs.
+; The trusted path supplies F final, C current, B bound, G granted and U unused.
+def Voice.Ready
+  (forall F Prop (forall C Prop (forall B Prop (forall G Prop (forall U Prop Prop)))))
+  (fun F Prop (fun C Prop (fun B Prop (fun G Prop (fun U Prop
+    (Control.Admit (Control.Admit F C B) G U))))))
+theorem Voice.finalOnly
+  (forall F Prop (forall C Prop (forall B Prop (forall G Prop (forall U Prop
+    (forall step (Voice.Ready F C B G U) F))))))
+  by intro F intro C intro B intro G intro U intro step exact
+    (step F (fun p (Control.Admit F C B) (fun g G (fun u U
+      (p F (fun f F (fun c C (fun b B f))))))))
+theorem Voice.boundOnly
+  (forall F Prop (forall C Prop (forall B Prop (forall G Prop (forall U Prop
+    (forall step (Voice.Ready F C B G U) B))))))
+  by intro F intro C intro B intro G intro U intro step exact
+    (step B (fun p (Control.Admit F C B) (fun g G (fun u U
+      (p B (fun f F (fun c C (fun b B b))))))))
+theorem Voice.noCorrectionRace
+  (forall F Prop (forall C Prop (forall B Prop (forall G Prop (forall U Prop
+    (forall stale (forall c C Control.False)
+      (forall step (Voice.Ready F C B G U) Control.False)))))))
+  by intro F intro C intro B intro G intro U intro stale intro step exact
+    (step Control.False (fun p (Control.Admit F C B) (fun g G (fun u U
+      (p Control.False (fun f F (fun c C (fun b B (stale c)))))))))
+theorem Voice.noRevokedGrant
+  (forall F Prop (forall C Prop (forall B Prop (forall G Prop (forall U Prop
+    (forall revoked (forall g G Control.False)
+      (forall step (Voice.Ready F C B G U) Control.False)))))))
+  by intro F intro C intro B intro G intro U intro revoked intro step exact
+    (step Control.False (fun p (Control.Admit F C B) (fun g G (fun u U (revoked g)))))
+; A claimed receipt also needs the effect, a matching observation, and a live request.
+theorem Voice.readback
+  (forall E Prop (forall R Prop (forall L Prop
+    (forall receipt (Control.Admit E R L) R))))
+  by intro E intro R intro L intro receipt exact
+    (receipt R (fun e E (fun r R (fun l L r))))

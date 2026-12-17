@@ -1,0 +1,342 @@
+note Consent lives in this process only. Poll the optional hold key and Escape, never user text.
+note Slots 0 shortcut enabled, 1 down since, 2 requested hold, 3 consumed press, 4 app,
+note 5 retained window, 6 last partial samples, 7 last partial string, 8 push recording,
+note 9 permission epoch, 10 press generation, 11 last partial lane, 12 held past limit.
+global vs ulong 32
+global vs_tail f32 240000
+global vs_block uchar 32
+global vs_descriptor uchar 32
+text vs_framework "/System/Library/Frameworks/AVFoundation.framework/AVFoundation"
+text vs_device "AVCaptureDevice"
+text vs_media "AVMediaTypeAudio"
+text vs_auth "authorizationStatusForMediaType:"
+text vs_request "requestAccessForMediaType:completionHandler:"
+text vs_allow "Allow the microphone in the macOS prompt to start local speech."
+text vs_holdready "Microphone ready. Hold right Option again to speak."
+text vs_waiting "Waiting for microphone access"
+text vs_hold "Hold right Option to talk"
+text vs_off "Disable hold to talk"
+text vs_prepare "Hold right Option and speak. Release to submit. The microphone is off between requests."
+text vs_disabled "Hold to talk is off."
+text vs_release "Release to send"
+text vs_listen "Listening on this Mac"
+text vs_mic_off "Microphone off"
+text vs_start "Tap the microphone to listen continuously. Use the menu for hold to talk."
+text vs_active "Say “Droid one, point to Search.” Stop mutes and cancels all work."
+text vs_error "I couldn’t hear a request. Try again."
+text vs_max "Please keep each hold under 14 seconds. I discarded that recording."
+text vs_changed "The active window changed while I was listening. Repeat the request in the intended window."
+text vs_wake "For live actions while listening, start with “Droid one” or hold right Option to talk."
+text vs_preview "Listening"
+text vs_private "Listening is paused."
+text vs_wait "Loading local speech…"
+text vs_memory "Turn on Microphone for AienOS Voice in Privacy & Security, then try the mic again."
+text vs_button "Open Microphone settings…"
+text vs_pref "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+text vs_settings "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+text vs_accessbtn "Open Accessibility settings…"
+fn vs_retain idx ulong obj ulong to void
+old = get vs idx
+put vs idx keep obj
+drop_obj old
+end
+fn vs_clear_point to void
+if ne get vs 11 0
+b = sub get vs 11 1
+if ne vd_get b 37 0
+vd_discard b
+end
+end
+put vs 11 0
+end
+fn vs_unbind to void
+vs_clear_point
+vs_retain 4 0
+vs_retain 5 0
+vs_retain 7 0
+put vs 6 0
+put vs 9 0
+put av 15 0
+end
+fn vs_reset to void
+vs_unbind
+put vs 13 0
+put vs 1 0
+put vs 2 0
+put vs 3 1
+put vs 8 0
+put vs 10 0
+put vs 12 0
+put am_session 9 0
+end
+fn vs_device_status to ulong
+if eq get vs 14 0
+if eq framework vs_framework 0
+ret 2
+end
+put vs 14 am_sym vs_media
+end
+if or eq get vs 14 0 eq cls vs_device 0
+ret 2
+end
+ret send1 cls vs_device vs_auth get vs 14
+end
+fn vs_check_mic intent ulong to bool
+desc = new uchar 32 0
+blk = new uchar 32 0
+if or ne get av 0 1 ne get cfg 14 0
+ret false
+end
+if eq get cfg 5 2
+say_ui ns vp_unavailable ns vp_m_fail
+ret false
+end
+status = vs_device_status
+if eq status 3
+ret true
+end
+if ne status 0
+say_ui ns vs_mic_off ns vs_memory
+ret false
+end
+if ne get vs 15 0
+ret false
+end
+isa = osfn scq_block
+if eq isa 0
+say_ui ns vs_mic_off ns vs_memory
+ret false
+end
+be64 desc 8 32
+os_copy ulong libptr vs_descriptor 0 32 ulong libptr desc 0 32 32
+be64 blk 0 isa
+be64 blk 8 268435456
+be64 blk 16 ulong libfn int 12
+be64 blk 24 ulong libptr vs_descriptor 0 32
+os_copy ulong libptr vs_block 0 32 ulong libptr blk 0 32 32
+publish 188 0
+put vs 13 intent
+put vs 15 1
+say_ui ns vs_waiting ns vs_allow
+ok = send2 cls vs_device vs_request get vs 14 ulong libptr vs_block 0 32
+ret false
+end
+fn vs_permission_tick to void
+if eq get vs 15 0
+ret
+end
+status = acquire 188
+if eq status 0
+ret
+end
+intent = get vs 13
+put vs 13 0
+put vs 15 0
+publish 188 0
+if or eq intent 0 ne get cfg 14 0
+ret
+end
+if ne status 2
+say_ui ns vs_mic_off ns vs_memory
+ret
+end
+if eq intent 1
+am_listen
+else
+say_ui ns vs_hold ns vs_holdready
+end
+end
+fn vs_bind to void
+vs_unbind
+app = vd_front
+vs_retain 4 app
+put vs 9 get av 23
+put vs 10 get vs 8
+if or not vd_ax obs_protected send0 app obs_id
+ret
+end
+pid = and send0 app ax_runid 4294967295
+if le pid 1
+ret
+end
+a = mcall get aaapi 2 pid 0 0 0
+if ne a 0
+ax_timeout a
+put vs 5 ax_attr a ax_main 1
+ax_drop a
+end
+end
+fn vs_matches b ulong to bool
+if eq vd_get b 26 0
+ret true
+end
+if eq vd_get b 41 0
+ret true
+end
+ret ax_same vd_get b 3 vd_get b 41
+end
+fn vs_partial to void
+if or ne get cfg 7 1 ne get cfg 14 0
+ret
+end
+if or ne get voicejobs 0 0 ne acquire 8 1
+ret
+end
+samples = get impulse 4
+if or lt samples add get vs 6 19520 gt samples 230400
+ret
+end
+if or gt get impulse 5 5 lt get impulse 7 10
+ret
+end
+for j ulong samples bound 240000
+put vp_floats j get utterance j
+end
+put vs 6 samples
+put voicejobs 0 2
+put voicejobs 1 get cfg 15
+put vp_info 1 samples
+publish 9 0
+rc = mcall get ioFn 2 get ioFn 12 0 ulong libfn int 13 0
+end
+fn vs_caption value ulong to void
+if or eq value 0 ne get cfg 7 1
+ret
+end
+if or ne get vs 9 get av 23 ne get cfg 14 0
+ret
+end
+if ns_same value get vs 7
+ret
+end
+vs_clear_point
+vs_retain 7 value
+put av 15 0
+buf = new uchar 768 0
+n = copyutf value buf
+if or eq n 0 gt n 760
+ret
+end
+for j ulong n bound 768
+put mline j get buf j
+end
+ok = va_command_line value n true false get vs 4
+end
+fn vs_finish value ulong to void
+vs_clear_point
+if and ne value 0 eq get vs 9 get av 23
+submit_turn value true
+else
+if ne get vs 10 0
+say_ui ns vs_mic_off ns vs_error
+end
+end
+vs_unbind
+end
+fn vs_release_mic to void
+if ne get cfg 7 0
+audio_end
+end
+n = get voicejobs 7
+if gt n 240000
+n = 0
+end
+for j ulong n bound 240000
+put vs_tail j get utterance j
+end
+duplex_stop
+for j ulong n bound 240000
+put utterance j get vs_tail j
+put vs_tail j 0.0f32
+end
+put vs 8 0
+if and eq n 0 eq get voicejobs 0 0
+vs_unbind
+say_ui ns vs_mic_off ns vs_error
+end
+end
+fn vs_toggle_mic to void
+if ne get cfg 14 0
+say_ui ns am_closed ns am_away
+ret
+end
+if or eq get cfg 2 1 or ne get am_session 9 0 ne get vs 13 0
+vs_reset
+am_quit_audio
+am_prompt 0
+say_ui ns vs_mic_off ns vs_start
+ret
+end
+put vs 0 0
+put vs 8 0
+if not vs_check_mic 1
+ret
+end
+am_listen
+if eq get cfg 2 1
+am_prompt 0
+say_ui ns vs_listen ns vs_active
+end
+end
+fn vs_toggle_hold to void
+vs_reset
+am_quit_audio
+am_prompt 0
+put vs 0 xor 1 get vs 0
+if ne get vs 0 0
+say_ui ns vs_hold ns vs_prepare
+else
+say_ui ns vs_mic_off ns vs_disabled
+end
+end
+fn vs_keyboard to void
+if or ne get cfg 14 0 eq get am_session 1 0
+ret
+end
+if eq get vs 0 0
+ret
+end
+down = and mcall get am_session 1 1 61 0 0 1
+if eq down 0
+put vs 1 0
+put vs 3 0
+if ne get vs 8 0
+vs_release_mic
+end
+ret
+end
+if ne get vs 3 0
+if and ne get vs 8 0 ge clockms add get vs 1 14000
+vs_reset
+am_quit_audio
+say_ui ns vs_mic_off ns vs_max
+end
+ret
+end
+if eq get vs 1 0
+put vs 1 clockms
+ret
+end
+if lt clockms add get vs 1 240
+ret
+end
+if eq get cfg 5 1
+ret
+end
+put vs 3 1
+if not vs_check_mic 2
+ret
+end
+am_listen
+if eq get cfg 2 1
+put vs 8 1
+vd_close_card
+put av 15 0
+end
+end
+fn vs_settings_open path view uchar * to void
+url = send1 cls ns_url we_urlfrom ns path
+if ne url 0
+ok = send1 get am_session 2 xh_open url
+end
+end

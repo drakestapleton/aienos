@@ -1,0 +1,256 @@
+note Optical controls. A small bounded cache of RGBA surfaces lit at different azimuths.
+note The official mark and native symbols stay separate and at full contrast.
+global vi_image ulong 128
+global vi_view ulong 64
+note Displacements are in logical points. Hold hit targets still while their contents lift.
+global vi_pose f64 24
+text vi_make "initWithCGImage:size:"
+text vi_mouse "mouseLocationOutsideOfEventStream"
+text vi_reduce "accessibilityDisplayShouldReduceMotion"
+text vi_pause "Pause icon motion"
+text vi_play "Animate icons"
+fn vi_clip x f32 to f32
+if lt x 0.0f32
+ret 0.0f32
+end
+if gt x 1.0f32
+ret 1.0f32
+end
+ret x
+end
+fn vi_byte x f32 alpha f32 to uchar
+ret uchar mul alpha vi_clip x
+end
+fn vi_peak x f32 y f32 width f32 height f32 to f32
+t = vi_clip sub 1.0f32 add mul width mul x x mul height mul y y
+ret mul t mul t t
+end
+fn vi_pixel outbuf edit uchar 36864 off ulong x f32 y f32 kind ulong shift f32 to void
+q = add mul x x mul y y
+r = fsqrt q
+if gt r 1.0f32
+v = sub y 0.115f32
+shadow = vi_clip mul 4.0f32 sub 1.13f32 fsqrt add mul x x mul v v
+put outbuf add off 3 uchar mul 108.0f32 mul shadow shadow
+ret
+end
+z = fsqrt sub 1.0f32 q
+alpha = mul 255.0f32 vi_clip mul 41.0f32 sub 1.0f32 r
+nx = sub x shift
+ny = add y 0.55f32
+diffuse = vi_clip add mul 0.66f32 z sub mul shift x mul 0.62f32 y
+rim = mul q mul q q
+edge = vi_clip mul 21.0f32 sub r 0.918f32
+gloss = vi_peak nx ny 0.82f32 4.6f32
+sun = vi_peak nx add ny 0.12f32 9.0f32 38.0f32
+ice = vi_peak add x shift sub y 0.71f32 1.1f32 12.0f32
+arc = vi_clip sub 1.0f32 mul 112.0f32 mul sub r 0.883f32 sub r 0.883f32
+fresnel = mul rim add 0.14f32 mul 0.48f32 diffuse
+stripe = mul arc mul diffuse diffuse
+light = add add mul 0.28f32 gloss mul 0.7f32 sun add fresnel mul 0.35f32 stripe
+light = mul light sub 1.0f32 mul 0.68f32 edge
+red = add add 0.045f32 mul 0.105f32 diffuse mul 0.12f32 ice
+green = add add 0.055f32 mul 0.145f32 diffuse mul 0.19f32 ice
+blue = add add 0.115f32 mul 0.2f32 diffuse mul 0.26f32 ice
+if eq kind 0
+red = mul red 0.66f32
+green = mul green 0.78f32
+blue = add mul blue 0.86f32 mul 0.19f32 rim
+end
+if eq kind 1
+red = add 0.02f32 mul diffuse 0.13f32
+green = add add 0.14f32 mul 0.29f32 diffuse mul 0.48f32 ice
+blue = add add 0.59f32 mul 0.39f32 diffuse mul 0.5f32 ice
+end
+if eq kind 2
+red = add add 0.45f32 mul diffuse 0.54f32 mul 0.36f32 ice
+green = add red 0.042f32
+blue = add red 0.095f32
+end
+if eq kind 4
+red = add 0.53f32 mul diffuse 0.43f32
+green = add add 0.055f32 mul diffuse 0.24f32 mul ice 0.18f32
+blue = add add 0.12f32 mul diffuse 0.20f32 mul ice 0.08f32
+end
+if eq kind 5
+green = add add 0.25f32 mul diffuse 0.68f32 mul ice 0.5f32
+blue = add add 0.22f32 mul diffuse 0.42f32 mul ice 0.46f32
+end
+if eq kind 6
+red = add add 0.54f32 mul diffuse 0.66f32 mul ice 0.5f32
+green = add add 0.18f32 mul diffuse 0.47f32 mul ice 0.4f32
+end
+if eq kind 7
+red = add add 0.30f32 mul diffuse 0.41f32 mul ice 0.5f32
+blue = add add 0.54f32 mul diffuse 0.65f32 mul ice 0.6f32
+end
+shadeid = sub 1.0f32 mul 0.23f32 edge
+put outbuf off vi_byte add light mul red shadeid alpha
+put outbuf add off 1 vi_byte add light mul green shadeid alpha
+put outbuf add off 2 vi_byte add light mul blue shadeid alpha
+put outbuf add off 3 uchar alpha
+end
+fn vi_surface kind ulong index ulong to ulong
+r = new uchar 128 0
+pix = new uchar 36864 0
+shift = sub mul f32 index 0.055f32 0.53f32
+for row ulong 96
+y = div sub f32 row 44.5f32 40.5f32
+for col ulong 96
+x = div sub f32 col 47.5f32 40.5f32
+vi_pixel pix mul add mul row 96 col 4 x y kind shift
+end
+end
+spaceid = mcall osfn hg_rgb 0 0 0 0
+be64 r 8 96
+be64 r 16 96
+be64 r 24 8
+be64 r 32 384
+be64 r 40 spaceid
+be64 r 48 1
+ctx = bitcast ulong libcall osfn hg_context r 0 128
+rc = mcall osfn hg_space_release spaceid 0 0 0
+if eq ctx 0
+ret 0
+end
+p = mcall osfn hg_pixels ctx 0 0 0
+rc = mcall get ioFn 10 p ulong libptr pix 0 36864 36864 0
+im = mcall osfn hg_im_make ctx 0 0 0
+rc = mcall osfn hg_context_release ctx 0 0 0
+if eq im 0
+ret 0
+end
+be64 r 0 send0 cls ns_img sl_alloc
+be64 r 8 sel vi_make
+be64 r 16 im
+be64 r 64 bitcast ulong 48.0f64
+be64 r 72 bitcast ulong 48.0f64
+obj = bitcast ulong libcall get rt 2 r 0 128
+rc = mcall osfn hg_release im 0 0 0
+ret obj
+end
+fn vi_light slot ulong kind ulong phaseid ulong to void
+idx = add mul kind 16 phaseid
+if eq get vi_view add slot 8 add idx 1
+ret
+end
+if eq get vi_image idx 0
+put vi_image idx vi_surface kind phaseid
+end
+set1 get vi_view slot sl_setimage get vi_image idx
+put vi_view add slot 8 add idx 1
+end
+fn vi_ball tray ulong slot ulong kind ulong x ulong y ulong size ulong to ulong
+holder = box tray x y size size
+img = send0 cls ns_imgview sl_new
+v = child holder img 0 0 size size
+drop_obj img
+set1 v sl_imgscale 3
+put vi_view slot v
+put vi_view add slot 16 holder
+put vi_view add slot 24 x
+put vi_view add slot 32 y
+put vi_view add slot 40 size
+vi_light slot kind 4
+ret holder
+end
+fn vi_lift idx ulong height f64 lean f64 motion bool to void
+rise = get vi_pose idx
+speedid = get vi_pose add idx 5
+side = get vi_pose add idx 10
+if and and eq rise height eq side lean eq speedid 0.0f64
+ret
+end
+if motion
+speedid = add mul 0.51f64 speedid mul 0.28f64 sub height rise
+rise = add rise speedid
+side = add side mul 0.46f64 sub lean side
+diff = sub height rise
+if lt add mul diff diff mul speedid speedid 0.0004f64
+rise = height
+speedid = 0.0f64
+end
+if lt mul sub lean side sub lean side 0.0004f64
+side = lean
+end
+else
+rise = 0.0f64
+speedid = 0.0f64
+side = 0.0f64
+end
+put vi_pose idx rise
+put vi_pose add idx 5 speedid
+put vi_pose add idx 10 side
+r = new uchar 128 0
+be64 r 0 get vi_view add idx 16
+be64 r 8 sel sl_origin
+be64 r 64 bitcast ulong add side f64 get vi_view add idx 24
+be64 r 72 bitcast ulong add rise f64 get vi_view add idx 32
+rc = libcall get rt 2 r 0 128
+end
+fn vi_chrome now ulong motion bool hover bool mx f64 my f64 to void
+put vi_view 55 0
+if motion
+put vi_view 55 1
+end
+for i ulong 5
+if or and eq i 4 eq get av 12 0 and ne i 4 ne get av 12 0
+continue
+end
+x = get vi_view add i 24
+size = get vi_view add i 40
+kind = i
+if eq i 4
+kind = 0
+end
+if and eq i 2 or ne get cfg 2 0 or ne get cfg 6 0 ne get cfg 13 0
+kind = 4
+end
+phaseid = ulong 4
+rise = 0.0f64
+lean = 0.0f64
+if motion
+t = add mul f32 rem now 4800 0.0013089969f32 mul f32 i 1.08f32
+if and eq kind 1 ne get cfg 2 0
+t = mul t 4.0f32
+rise = mul f64 get meter 15 0.049f64
+end
+if and eq kind 0 or ne get cfg 6 0 ne get cfg 13 0
+t = mul t 3.0f32
+rise = add 0.8f64 mul 0.77f64 f64 fast_sin mul t 2.0f32
+end
+phaseid = ulong add 7.5f32 mul 7.1f32 fast_sin t
+if and hover and and ge mx f64 x lt mx f64 add x size and ge my 0.0f64 lt my 54.0f64
+frac = div sub mx f64 x f64 size
+phaseid = ulong mul 15.0f64 frac
+lean = mul sub frac 0.5f64 2.8f64
+rise = add 1.9f64 mul my 0.016f64
+end
+end
+vi_lift i rise lean motion
+vi_light i kind phaseid
+end
+end
+fn vi_tick to void
+now = clockms
+if lt now get vi_view 48
+ret
+end
+put vi_view 48 add now 30
+motion = eq get vi_view 49 0
+if ne and send0 get am_session 2 vi_reduce 1 0
+motion = false
+end
+for j ulong 4
+vr_step mul j 64 now motion
+end
+r = new uchar 128 0
+w = get av 1
+if ne get av 12 0
+w = get av 7
+end
+hover = and motion mx_read w sel vi_mouse r
+mx = bitcast f64 le64 r 64
+my = bitcast f64 le64 r 72
+vi_chrome now motion hover mx my
+end

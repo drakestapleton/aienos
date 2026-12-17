@@ -204,19 +204,41 @@ build/check_parts build/boot_resources: build/%: tools/%.om
 build/lowered/%.om: build/parts/%.om3 Makefile FORCE_AEGIS
 	$(call LOWER_SCAN,$*,$<)
 
-build/assembled/host.om: src/host/host.om
+VOICE_UNITS := src/host/voice.om src/host/voice_icons.om src/host/voice_scene.om src/host/voice_commands.om
+VOICE_UNITS += src/host/voice_target.om src/host/voice_edits.om
+VOICE_UNITS += src/host/voice_actions.om src/host/voice_speech.om
+VOICE_UNITS += src/host/voice_answers.om
+VOICE_UNITS += src/host/voice_cursors.om
+VOICE_UNITS += src/host/voice_calculator.om
+COMMAND_UNITS := src/control/engine.om src/control/desktop.om
+build/assembled/host.om: extra_units = $(VOICE_UNITS)
+build/assembled/host.om: src/host/host.om $(VOICE_UNITS)
 build/assembled/guest.om: src/guest/guest.om
-build/assembled/host.om build/assembled/guest.om: build/assembled/%.om: src/control/engine.om Makefile
+build/assembled/host.om build/assembled/guest.om: build/assembled/%.om: $(COMMAND_UNITS) Makefile
 	@mkdir -p build/assembled
 	@set -e; test "$$(head -1 src/$*/$*.om)" = om3; test "$$(head -1 src/control/engine.om)" = om2; \
-	printf 'om3\n' > $@.tmp; sed '1d; /^fn /,$$d' src/control/engine.om >> $@.tmp; \
-	tail -n +2 src/$*/$*.om >> $@.tmp; sed -n '/^fn /,$$p' src/control/engine.om >> $@.tmp; mv $@.tmp $@
+	printf 'om3\n' > $@.tmp; for unit in $(COMMAND_UNITS); do test "$$(head -1 $$unit)" = om2; sed '1d; /^fn /,$$d' $$unit >> $@.tmp; done; \
+	for unit in $(extra_units); do sed '/^fn /,$$d' $$unit >> $@.tmp; done; \
+	tail -n +2 src/$*/$*.om >> $@.tmp; for unit in $(COMMAND_UNITS); do sed -n '/^fn /,$$p' $$unit >> $@.tmp; done; \
+	for unit in $(extra_units); do sed -n '/^fn /,$$p' $$unit >> $@.tmp; done; mv $@.tmp $@
+
+# This is a second entry into the signed Mac host. The owner's neural assets stay in place.
+VOICE_RESOURCES ?= $(HOME)/Applications/AienOS.app/Contents/Resources
+.PHONY: voice-app
+voice-app: build/host.raw src/host/Voice-Info.plist
+	@set -eu; umask 077; bundle="build/AienOS Voice.app"; \
+	mkdir -p "$$bundle/Contents/MacOS" "$$bundle/Contents/Resources"; \
+	plutil -lint src/host/Voice-Info.plist; cp src/host/Voice-Info.plist "$$bundle/Contents/Info.plist"; \
+	cp "$(VOICE_RESOURCES)/AienOS.icns" "$$bundle/Contents/Resources/"; \
+	cp $< "$$bundle/Contents/MacOS/AienOSVoice"; \
+	codesign --force --sign - "$$bundle"; codesign --verify --strict "$$bundle"
 
 build/checked/host.om: build/assembled/host.om
 build/checked/guest.om: build/assembled/guest.om
 build/checked/guidance.om: build/assembled/guidance.om
 build/checked/trial.om: build/assembled/trial.om
-build/checked/host.om build/checked/guest.om build/checked/guidance.om build/checked/trial.om: build/checked/%.om: build/check_parts FORCE_AEGIS
+build/checked/desktop.om: build/assembled/desktop.om
+build/checked/host.om build/checked/guest.om build/checked/guidance.om build/checked/trial.om build/checked/desktop.om: build/checked/%.om: build/check_parts FORCE_AEGIS
 	@set -eu; mkdir -p build/parts build/checked; \
 	rm -f $@ $@.tmp; cp build/assembled/$*.om $@.input; \
 	for id in $$(seq -w 00 99); do \
@@ -247,10 +269,37 @@ build/ng_host: compiler/host_backend.patch $(OMEGA_MV)/seed/ng/ng.units FORCE_AE
 	$(TIMEOUT) 60 $(OMC) < build/ng_host.om > $@.tmp
 	chmod +x $@.tmp && codesign -s - -f $@.tmp && mv $@.tmp $@
 
-build/host.raw build/trial.raw: build/%.raw: build/checked/%.om build/ng_aien3 build/ng_host
+build/voice/validate.om: $(OMEGA_MV)/seed/ng/ngcheck.units FORCE_AEGIS
+	@mkdir -p build/voice
+	@set -e; cd "$(OMEGA_MV)"; sed 's/ /  /' seed/ng/ngcheck.units | shasum -a 256 -c - >/dev/null
+	@while read -r hash p; do cat "$(OMEGA_MV)/$$p"; done < "$<" >$@
+
+build/voice/kokoro.om: compiler/kokoro_vectors.om
+	@mkdir -p build/voice
+	$(INSPECTOR) scan --strict $<
+	cp $< $@
+
+build/voice/whisper.om: $(OMEGA_MV)/seed/ng/src/ir.om compiler/whisper_vectors.om
+	@mkdir -p build/voice
+	{ echo 'om2 release'; cat compiler/whisper_vectors.om; } >build/voice/whisper-inspect.om
+	$(INSPECTOR) scan --strict build/voice/whisper-inspect.om
+	cat $^ >$@
+
+build/voice/%.bin: build/voice/%.om
+	{ printf 'target a64macos\n'; cat $<; } | $(TIMEOUT) 30 $(OMC) > $@.tmp
+	chmod +x $@.tmp && codesign -s - -f $@.tmp && codesign -v $@.tmp && mv $@.tmp $@
+
+VOICE_PASSES := build/voice/validate.bin build/voice/kokoro.bin build/voice/whisper.bin
+build/host.raw build/trial.raw build/desktop.raw: build/%.raw: build/checked/%.om build/ng_aien3 build/ng_host $(VOICE_PASSES)
 	{ printf 'target macos\nom2 release\n'; tail -n +2 $<; } > build/$*.ng
 	{ printf '@ng front-ir\n'; cat build/$*.ng; } | $(TIMEOUT) 60 build/ng_aien3 > build/$*.front
-	{ printf '@ng opt\n'; cat build/$*.front; } | $(TIMEOUT) 60 build/ng_aien3 > build/$*.opt
+	$(TIMEOUT) 15 build/voice/validate.bin < build/$*.front
+	$(TIMEOUT) 15 build/voice/kokoro.bin < build/$*.front > build/$*.kokoro
+	$(TIMEOUT) 15 build/voice/validate.bin < build/$*.kokoro
+	$(TIMEOUT) 15 build/voice/whisper.bin < build/$*.kokoro > build/$*.vectors
+	$(TIMEOUT) 15 build/voice/validate.bin < build/$*.vectors
+	{ printf '@ng opt\n'; cat build/$*.vectors; } | $(TIMEOUT) 60 build/ng_aien3 > build/$*.opt
+	$(TIMEOUT) 15 build/voice/validate.bin < build/$*.opt
 	{ printf '@ng a64 macho\n'; cat build/$*.opt; } | $(TIMEOUT) 60 build/ng_host > $@.tmp
 	chmod +x $@.tmp && codesign -s - -f $@.tmp && codesign -v $@.tmp && mv $@.tmp $@
 
@@ -306,6 +355,20 @@ test-interaction-baseline: test-parts test-host test-guest test-lower-atomic tes
 build/control/%.om: src/control/engine.om tests/control/%.om
 	@mkdir -p build/control
 	cat $^ > $@
+
+build/control/desktop.om: $(COMMAND_UNITS) tests/control/desktop.om tests/control/desktop-words.om
+	@mkdir -p build/control
+	sed '/^fn /,$$d' src/control/engine.om > $@
+	cat tests/control/desktop-words.om >> $@
+	sed '1d' src/control/desktop.om >> $@
+	sed -n '/^fn /,$$p' src/control/engine.om >> $@
+	cat tests/control/desktop.om >> $@
+
+.PHONY: test-desktop
+test-desktop: build/control/desktop.bin
+	$(TIMEOUT) 10 $<
+
+test-control: test-desktop
 
 .PRECIOUS: build/control/%.om
 build/control/%.bin: build/control/%.om
@@ -377,12 +440,18 @@ test-guidance: build/guidance.raw test-host test-guest
 	@set -eu; umask 077; \
 	{ printf G; cat build/supervisor.raw build/guidance.raw build/private/Canvas.PAK; } | $(TIMEOUT) 10 build/el2link.bin > build/private/guidance.bin; \
 	$(subst full.bin,guidance.bin,$(FULL_VM)) -device loader,file=build/private/res.img,addr=0x7a000000,force-raw=on </dev/null >build/logs/guidance.log 2>&1; \
-	grep 'Four droid targets' build/logs/guidance.log; grep 'Guest reached its event loop' build/logs/guidance.log
+	grep 'Shared command parsing' build/logs/guidance.log; grep 'Four droid targets' build/logs/guidance.log; grep 'Guest reached its event loop' build/logs/guidance.log
 
 build/assembled/trial.om: build/assembled/host.om tests/guidance/trial.om
 	@set -e; test "$$(grep -c '^fn main to int$$' $<)" = 1; \
 	sed 's/^fn main to int$$/fn host_normal_entry to int/' $< > $@.tmp; \
 	cat tests/guidance/trial.om >> $@.tmp; mv $@.tmp $@
+
+build/assembled/desktop.om: build/assembled/host.om tests/voice/desktop.om
+	@set -e; test "$$(grep -c '^fn main to int$$' $<)" = 1; \
+	printf 'om3\n' > $@.tmp; sed '/^fn /,$$d' tests/voice/desktop.om >> $@.tmp; \
+	sed -e '1d' -e 's/^fn main to int$$/fn desktop_normal_entry to int/' $< >> $@.tmp; \
+	sed -n '/^fn /,$$p' tests/voice/desktop.om >> $@.tmp; mv $@.tmp $@
 
 .PHONY: guidance-trial
 guidance-trial: build/trial.raw tests/guidance/Info.plist
@@ -392,3 +461,67 @@ guidance-trial: build/trial.raw tests/guidance/Info.plist
 	cp $< "$$bundle/Contents/MacOS/Guidance"; \
 	codesign --force --sign - "$$bundle"; codesign --verify --strict "$$bundle"; \
 	AIEN_GUIDANCE_SCRIPT=1 $(TIMEOUT) 15 "$$bundle/Contents/MacOS/Guidance"
+
+VOICE_ROOT = f67d9924ffb782c82fd0c4499d2a1537333b83f9975a942d19ee08ffe82bd380
+.PHONY: test-voice-policy test-voice test-voice-tools test-voice-running
+test-voice-policy: build/control/cap_check build/control/cap_exec build/control/bind.bin
+	@set -eu; d=build/control; ev="$(EV_BIN)"; \
+	rm -f "$$d/voice.omev2" "$$d/voice-weak.omev2" "$$d/voice.om4c"; \
+	cat proofs/admission.evp proofs/voice.evp >"$$d/voice.evp"; \
+	$(TIMEOUT) 15 "$$ev/evidentia_store" author "$$d/voice.evp" "$$d/voice.omev2"; \
+	$(TIMEOUT) 15 "$$ev/evidentia_kernel_v2" --verify-v2 "$$d/voice.omev2" --no-axioms --require-root $(VOICE_ROOT); \
+	"$$d/cap_check" --check proofs/voice.om4cap; \
+	"$$d/cap_exec" --emit-om4c proofs/voice.om4cap "$$d/voice.om4c"; \
+	"$$d/cap_exec" --verify-om4c "$$d/voice.om4c"; \
+	cat "$$d/voice.om4c" "$$d/voice.omev2" | "$$d/bind.bin"; \
+	sed 's/(Control.Admit (Control.Admit F C B) G U)/(Control.Admit (Control.Admit C C B) G U)/' "$$d/voice.evp" > "$$d/voice-weak.evp"; \
+	"$$ev/evidentia_store" author "$$d/voice-weak.evp" "$$d/voice-weak.omev2"; \
+	rc=0; "$$ev/evidentia_kernel_v2" --verify-v2 "$$d/voice-weak.omev2" --no-axioms || rc=$$?; test $$rc = 76; \
+	rc=0; cat "$$d/voice.om4c" "$$d/voice-weak.omev2" | "$$d/bind.bin" || rc=$$?; test $$rc = 72; \
+	cp "$$d/voice.omev2" "$$d/voice-bad.omev2"; printf X | dd of="$$d/voice-bad.omev2" bs=1 seek=0 conv=notrunc 2>/dev/null; \
+	if "$$ev/evidentia_kernel_v2" --verify-v2 "$$d/voice-bad.omev2" --no-axioms; then exit 1; fi
+
+test-voice-tools: build/host.raw
+	@set -eu; for name in kokoro whisper validate; do \
+		if printf 'bad' | $(TIMEOUT) 10 build/voice/$$name.bin >build/voice/$$name.reject; then exit 1; fi; \
+		test ! -s build/voice/$$name.reject; \
+	done; \
+	if $(TIMEOUT) 15 build/voice/kokoro.bin <build/host.kokoro >build/voice/repeat-ko.reject; then exit 1; fi; \
+	if $(TIMEOUT) 15 build/voice/whisper.bin <build/host.vectors >build/voice/repeat-wh.reject; then exit 1; fi; \
+	test ! -s build/voice/repeat-ko.reject; test ! -s build/voice/repeat-wh.reject
+
+# Local speech is generated in memory. No microphone, window chooser or external app actions.
+test-voice: voice-app build/desktop.raw test-control test-voice-policy test-voice-tools
+	@set -eu; umask 077; mkdir -p build/desk; cd build/desk; \
+	voice="../AienOS Voice.app/Contents/MacOS/AienOSVoice"; \
+	AIEN_VOICE_PROBE=1 $(TIMEOUT) 15 "$$voice"; \
+	AIEN_VOICE_SNAPSHOT=1 $(TIMEOUT) 15 "$$voice"; \
+	AIEN_VOICE_MOTION=1 $(TIMEOUT) 20 ../desktop.raw; test -s voice-motion.gif; \
+	for image in voice compact reply voice-long droid still dark light contrast; do test -s "$$image.png"; done; \
+	AIEN_VOICE_Q4=1 $(TIMEOUT) 12 ../desktop.raw; \
+	AIEN_VOICE_PRIVACY=1 $(TIMEOUT) 12 ../desktop.raw; \
+	rc=0; AIEN_VOICE_Q4_BAD=1 $(TIMEOUT) 12 ../desktop.raw || rc=$$?; test $$rc = 74; \
+	AIEN_LOCAL_VOICE=1 $(TIMEOUT) 60 ../desktop.raw
+
+# The probe and image capture launch the same bundle ID. Let them exit before
+# requiring a unique, already-running application in the read-only check.
+test-voice-running: build/desktop.raw $(filter test-voice,$(MAKECMDGOALS))
+	AIEN_RUNNING_VOICE=1 $(TIMEOUT) 10 $<
+
+# Check the archived preview against its immutable parents, including a broken pin.
+# Keep this separate from development builds, which intentionally change the inputs.
+IMMORTAL ?= $(HOME)/workspace/omega-immortal
+.PHONY: test-voice-lineage
+test-voice-lineage: test-voice build/guest.raw build/checked/guidance.om
+	@mkdir -p build/lineage
+	git show 776d9ae783bf4490c71feb9b81017eb8cfa7607d:src/control/engine.om > build/lineage/parent-control.om
+	git show 8e996564b6f6a2e90612f3d9db9f84012cee3c5e:src/host/host.om > build/lineage/parent-host.om
+	cp "$(IMMORTAL)/om/contract_check.om" build/lineage/contract_check.om
+	grep '^CHECKER_SHA256=' docs/evidence/voice.pin | sed 's|^CHECKER_SHA256=\(.*\)|\1  build/lineage/contract_check.om|' | shasum -a 256 -c -
+	$(INSPECTOR) scan --strict build/lineage/contract_check.om
+	{ printf 'target a64macos\n'; cat build/lineage/contract_check.om; } | $(TIMEOUT) 30 $(OMC) >build/lineage/contract_check.tmp
+	@set -eu; d=build/lineage; chmod +x $$d/contract_check.tmp; codesign -s - -f $$d/contract_check.tmp; \
+	codesign -v $$d/contract_check.tmp; mv $$d/contract_check.tmp $$d/contract_check; \
+	$(TIMEOUT) 15 $$d/contract_check verify-pin docs/evidence/voice.pin; \
+	sed 's|^REPLAY_PATH=.*|REPLAY_PATH=tests/control/restart.om|' docs/evidence/voice.pin > $$d/wrong.pin; \
+	rc=0; $(TIMEOUT) 15 $$d/contract_check verify-pin $$d/wrong.pin || rc=$$?; test $$rc = 3

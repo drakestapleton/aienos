@@ -1,0 +1,452 @@
+note Text edits are direct AXSelectedText operations. Never synthesize input or replace a whole document.
+note Retain at most one reversible insertion per actor for two minutes. Never write its content to disk.
+global ve_recent ulong 64
+global ve_drafts ulong 12
+text ve_recover "Recover draft from "
+text ve_clearfirst "Finish typing your request before recovering this draft."
+text ve_tx "Droid "
+text ve_into ", insert "
+text ve_kept "The destination changed. I kept the proposed text for two minutes. Use Recover draft in the ••• menu."
+text ve_returned "Your draft is in the bar. Choose a caret, then press Return to review it again."
+text ve_made "I read the text back and verified the insertion."
+text ve_back "I verified that your document is back to its previous text."
+text ve_explain "You approved the insertion. I checked the same app, window, caret and text, inserted at the caret and read the result back."
+text ve_recovered "I rechecked the unchanged text, selected only my last insertion and verified the earlier text after removing it."
+text ve_missing "I have no recent verified insertion to undo in this document."
+text ve_conflict "The text or selection changed. I kept your edits and cancelled this draft."
+text ve_move_end "Put the caret at the end of the document before asking me to append."
+text ve_move_start "Put the caret at the start of the document before asking me to prepend."
+text ve_limit "Use an editable plain text area with less than 64K of text."
+text ve_selection "I won’t overwrite your selection. Place the caret where you want the new text."
+text ve_too_long "Please give me a shorter insertion so you can review all of it first."
+text ve_safe "I won’t handle sensitive text in this control."
+text ve_pre "Insert in "
+text ve_approve "Review in "
+text ve_sep "  ·  "
+text ve_undo "Remove my insertion in "
+text ve_pending "Check this change"
+text ve_stale "I discarded this change. Your document or insertion point changed."
+text ve_txt "TextEdit"
+text ve_none "I didn’t make an edit."
+text ve_noselection "Select some text in a document before asking me to read it."
+text ve_selection_title "Selected text"
+text ve_history "I reviewed the last verified edit in this document."
+text ve_inode "NSFileSystemFileNumber"
+text ve_device "NSFileSystemNumber"
+text ve_local "file://"
+text ve_has "hasPrefix:"
+fn ve_document b ulong initial bool to bool
+doc = vd_get b 6
+if eq doc 0
+ret and ne vd_get b 7 0 or ns_same vd_get b 12 ns ax_edit ns_same vd_get b 12 ns vd_notes
+end
+if ne and send1 doc ve_has ns ve_local 1 0
+url = send1 cls ns_url we_urlfrom doc
+pathid = send0 url ip_path
+if eq pathid 0
+ret false
+end
+attrs = send2 send0 cls xh_nsf xh_def xh_attr pathid 0
+inodeid = send1 attrs ax_lookup ns ve_inode
+deviceid = send1 attrs ax_lookup ns ve_device
+if or eq inodeid 0 eq deviceid 0
+ret false
+end
+if initial
+vd_hold b 42 inodeid
+vd_hold b 43 deviceid
+end
+ret and ax_same vd_get b 42 inodeid ax_same vd_get b 43 deviceid
+end
+ret ns_same vd_get b 12 ns vd_notes
+end
+fn ve_drop_draft idx ulong to void
+drop_obj get ve_drafts idx
+put ve_drafts idx 0
+put ve_drafts add idx 4 0
+put ve_drafts add idx 8 0
+end
+fn ve_has_draft idx ulong to bool
+if eq get ve_drafts idx 0
+ret false
+end
+if or ge clockms get ve_drafts add idx 4 ne get av 23 get ve_drafts add idx 8
+ve_drop_draft idx
+ret false
+end
+ret true
+end
+fn ve_recover_draft idx ulong to void
+if not and ve_has_draft idx vd_ax
+ret
+end
+if ne send0 send0 get av 2 sl_body sl_length 0
+say_ui ns av_label ns ve_clearfirst
+ret
+end
+num = send0 send1 cls am_number am_nval add idx 1 vd_desc
+lead = am_concat ns ve_tx am_concat num ns ve_into
+set1 get av 2 sl_setbody am_concat lead get ve_drafts idx
+ve_drop_draft idx
+am_prompt 0
+say_ui mx_tag add idx 1 ns ve_returned
+end
+fn ve_conflicted b ulong to void
+op = vd_get b 18
+if and and ge op IX_APPEND le op IX_INSERT and ne vd_get b 5 0 vd_ax
+idx = div b 64
+ve_drop_draft idx
+put ve_drafts idx keep vd_get b 5
+put ve_drafts add idx 4 add clockms 120000
+put ve_drafts add idx 8 get av 23
+vd_fail b ns ve_kept
+else
+vd_fail b ns ve_stale
+end
+end
+fn ve_clear b ulong to void
+base = div b 4
+for i ulong 8
+drop_obj get ve_recent add base i
+put ve_recent add base i 0
+end
+drop_obj get ve_recent add base 13
+put ve_recent add base 13 0
+put ve_recent add base 8 0
+end
+fn ve_wipe to void
+for j ulong 4
+ve_clear mul j 64
+ve_drop_draft j
+end
+end
+fn ve_remember b ulong to void
+ve_clear b
+base = div b 4
+put ve_recent base keep vd_get b 1
+put ve_recent add base 1 keep vd_get b 3
+put ve_recent add base 2 keep vd_get b 4
+put ve_recent add base 3 keep vd_get b 6
+put ve_recent add base 4 keep vd_get b 8
+put ve_recent add base 5 keep vd_get b 9
+put ve_recent add base 6 keep vd_get b 5
+put ve_recent add base 7 keep vd_get b 42
+put ve_recent add base 13 keep vd_get b 43
+put ve_recent add base 8 add clockms 120000
+put ve_recent add base 9 vd_get b 25
+put ve_recent add base 10 vd_get b 34
+put ve_recent add base 11 vd_get b 21
+put ve_recent add base 12 add vd_get b 22 1
+put av 27 add b 1
+end
+fn ve_same b ulong to bool
+base = div b 4
+if ge clockms get ve_recent add base 8
+ret false
+end
+if or eq and send1 get ve_recent base va_equal vd_get b 1 1 0 not ax_same get ve_recent add base 1 vd_get b 3
+ret false
+end
+if not ax_same get ve_recent add base 2 vd_get b 4
+ret false
+end
+if not vd_attr_same vd_get b 3 ax_doc get ve_recent add base 3 2
+ret false
+end
+if or ne get ve_recent add base 7 0 ne vd_get b 42 0
+if not and ax_same get ve_recent add base 7 vd_get b 42 ax_same get ve_recent add base 13 vd_get b 43
+ret false
+end
+end
+if not ns_same vd_get b 8 get ve_recent add base 5
+ret false
+end
+s = get ve_recent add base 6
+start = get ve_recent add base 9
+if ne vd_get b 25 add start send0 s sl_length
+ret false
+end
+if not ax_verify_range vd_get b 4 sub start 1 s
+ret false
+end
+vd_hold b 5 s
+vd_hold b 9 get ve_recent add base 4
+vd_set b 38 get ve_recent add base 10
+vd_set b 21 get ve_recent add base 11
+vd_set b 22 get ve_recent add base 12
+ret true
+end
+fn ve_writable el ulong key view uchar * to bool
+r = new uchar 8 0
+rc = mcall get aaapi 5 el ns key ulong libptr r 0 8 0
+ret and status_ok rc ne get r 0 0
+end
+fn ve_empty txt ulong to ulong
+caret = ax_caret txt
+if eq caret 0
+ret 0
+end
+ranges = ax_attr txt ax_dtxt 3
+if ne ranges 0
+count = send0 ranges obs_count
+ax_drop ranges
+if ne count 1
+ret 0
+end
+end
+ret caret
+end
+fn ve_editable b ulong to bool
+txt = vd_get b 4
+if not or ns_same vd_get b 12 ns ax_edit ns_same vd_get b 12 ns vd_notes
+ret false
+end
+if not and vd_belongs b txt ax_isrole txt ns ax_field
+ret false
+end
+if not vd_attr_same vd_get b 2 ax_focus txt 1
+ret false
+end
+if not and ve_writable txt ax_selt vd_flag txt vd_enabled true
+ret false
+end
+if ne ve_empty txt vd_get b 25
+ret false
+end
+ret vd_attr_same txt vd_val vd_get b 8 2
+end
+fn ve_show b ulong to void
+if eq vd_get b 0 0
+ret
+end
+va_select b
+put av 20 add b 1
+put av 13 1
+vd_set b 0 VD_APPROVE
+titleid = ns ve_pre
+if eq vd_get b 18 IX_UNDO
+titleid = ns ve_undo
+end
+if eq vd_get b 18 IX_PRESS
+titleid = ns ve_approve
+end
+titleid = am_concat titleid send0 vd_get b 1 av_current
+if ne vd_get b 7 0
+titleid = am_concat titleid am_concat ns ve_sep vd_get b 7
+end
+put av 49 1
+put av 50 vd_get b 19
+vd_say b titleid vd_get b 5 false
+put av 49 0
+put av 11 vd_get b 20
+end
+fn ve_stage b ulong to void
+vd_set b 0 VD_APPROVE
+vd_set b 20 add clockms 30000
+if vd_current b
+ve_show b
+end
+end
+fn ve_inspect b ulong txt ulong to void
+if not vd_belongs b txt
+vd_fail b ns vd_copyfail
+ret
+end
+s = ax_attr txt ax_selt 2
+if or not obs_safe s gt send0 s sl_length 512
+ax_drop s
+vd_fail b ns ve_noselection
+ret
+end
+if not vd_reserve b
+ax_drop s
+vd_fail b ns vd_blocked
+ret
+end
+if vd_result b true
+if eq vd_get b 24 7
+put av 22 b
+put av 51 vd_get b 26
+vf_queue vd_get b 15 s 0 1 1
+else
+vd_say b ns ve_selection_title s true
+end
+vd_narrate b ns va_inspect
+vd_discard b
+end
+ax_drop s
+end
+fn ve_prepare b ulong to void
+if not vd_window_ok b
+vd_fail b ns vd_changing
+ret
+end
+txt = ax_attr vd_get b 2 ax_focus 1
+vd_set b 4 txt
+op = vd_get b 18
+if eq op IX_INSPECT
+ve_inspect b txt
+ret
+end
+if not or ns_same vd_get b 12 ns ax_edit ns_same vd_get b 12 ns vd_notes
+vd_fail b ns vd_notype
+ret
+end
+if not ve_document b true
+vd_fail b ns vd_changing
+ret
+end
+if not and vd_belongs b txt ax_isrole txt ns ax_field
+vd_fail b ns vd_notype
+ret
+end
+caret = ve_empty txt
+if eq caret 0
+vd_fail b ns ve_selection
+ret
+end
+s = ax_attr txt vd_val 2
+vd_set b 8 s
+n = send0 s sl_length
+if or eq s 0 or gt n 65536 gt sub caret 1 n
+vd_fail b ns ve_limit
+ret
+end
+vd_set b 25 caret
+if not ve_editable b
+vd_fail b ns vd_notype
+ret
+end
+if eq op IX_UNDO
+if not and ve_same b ve_writable txt ax_selr
+vd_fail b ns ve_missing
+ret
+end
+ve_stage b
+ret
+end
+if and eq op IX_APPEND ne caret add n 1
+vd_fail b ns ve_move_end
+ret
+end
+if and eq op IX_PREPEND ne caret 1
+vd_fail b ns ve_move_start
+ret
+end
+payload = vd_get b 5
+if not obs_safe payload
+vd_fail b ns ve_safe
+ret
+end
+if gt send0 payload sl_length 360
+vd_fail b ns ve_too_long
+ret
+end
+pos = sub caret 1
+a = send2 s mx_slice 0 pos
+z = send2 s mx_slice pos sub n pos
+vd_hold b 9 am_concat a am_concat payload z
+ve_stage b
+end
+fn ve_select txt ulong start ulong size ulong to bool
+buf = new uchar 16 0
+be64 buf 0 start
+be64 buf 8 size
+rangeid = mcall get aaapi 9 4 ulong libptr buf 0 16 0 0
+if eq rangeid 0
+ret false
+end
+status = mcall get aaapi 4 txt ns ax_selr rangeid 0
+ax_drop rangeid
+if not status_ok status
+ret false
+end
+if not ax_pair txt ax_selr 4 ulong libptr buf 0 16
+ret false
+end
+ret and eq le64 buf 0 start eq le64 buf 8 size
+end
+fn ve_valid b ulong to bool
+if not and vd_window_ok b ve_editable b
+ret false
+end
+if not ve_document b false
+ret false
+end
+if eq vd_get b 18 IX_UNDO
+if not ve_same b
+ret false
+end
+end
+ret vd_permission
+end
+fn ve_commit b ulong to void
+if not ve_valid b
+ve_conflicted b
+ret
+end
+if not vd_reserve b
+vd_fail b ns vd_blocked
+ret
+end
+txt = vd_get b 4
+payload = vd_get b 5
+if not and ve_valid b eq vd_policy b 1 0 IX_STAGED
+ok = vd_result b false
+ret
+end
+if eq vd_get b 18 IX_UNDO
+size = send0 payload sl_length
+start = sub sub vd_get b 25 1 size
+if not ve_select txt start size
+ok = vd_result b false
+ret
+end
+if not and and vd_attr_same txt ax_selt payload 2 vd_attr_same txt vd_val vd_get b 8 2 and vd_window_ok b vd_attr_same vd_get b 2 ax_focus txt 1
+ok = vd_result b false
+ret
+end
+payload = ns blank
+end
+if not and vd_permission eq vd_policy b 1 0 IX_STAGED
+ok = vd_result b false
+ret
+end
+vd_set b 0 VD_WAIT
+vd_set b 20 add clockms 1200
+rc = mcall get aaapi 4 txt ns ax_selt payload 0
+if not status_ok rc
+ok = vd_result b false
+end
+end
+fn ve_check b ulong to void
+txt = vd_get b 4
+if not vd_alive b
+ok = vd_result b false
+ret
+end
+if not and vd_belongs b txt vd_attr_same vd_get b 3 ax_doc vd_get b 6 2
+ok = vd_result b false
+ret
+end
+if not vd_attr_same txt vd_val vd_get b 9 2
+ret
+end
+if ne vd_get b 18 IX_UNDO
+if not ax_verify_range txt sub vd_get b 25 1 vd_get b 5
+ret
+end
+end
+if vd_result b true
+if eq vd_get b 18 IX_UNDO
+ve_clear b
+vd_narrate b ns ve_recovered
+vd_say b vd_name b ns ve_back true
+else
+ve_remember b
+vd_narrate b ns ve_explain
+vd_say b vd_name b ns ve_made true
+end
+vd_discard b
+end
+end

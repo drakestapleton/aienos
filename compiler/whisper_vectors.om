@@ -1,0 +1,957 @@
+note SPDX-License-Identifier: Apache-2.0
+note Copyright 2024-2026 M. Drake Stapleton and Contributors
+note Derived from omega-droids cockpit/voice/whisper_neon_emit.om. Only the in-process
+note lowering is built. Check all eight tags and their activation/weight operands.
+const WN_TAG_GEMM_EW ulong 6289364595289763889
+const WN_TAG_GEMM_DW ulong 6289364595289763890
+const WN_TAG_ATTN_QKT ulong 6289364595289763891
+const WN_TAG_ATTN_PV ulong 6289364595289763892
+const WN_TAG_MATVEC_DW ulong 6289364595289763893
+const WN_TAG_DOT_EMB0 ulong 6289364595289763894
+const WN_TAG_DOT_EMB1 ulong 6289364595289763895
+const WN_TAG_MEL_DFT ulong 6289364595289763896
+
+global wn_g ulong 8
+global wn_rt uint 8
+global wn_ng ulong 1
+global wn_vt uint 1
+global wn_p uint 16
+global wn_v uint 160
+global wn_b uint 32
+
+note ---- Low-level Omega-IR builder helpers ----
+
+fn wn_k b uint t uint v ulong to uint
+  ret ir_res ir_op b 1 t v 0
+end
+
+fn wn_bin b uint op uint t uint x uint y uint to uint
+  o = ir_op b op t 0 2
+  ir_set o 0 x
+  ir_set o 1 y
+  ret ir_res o
+end
+
+fn wn_fma b uint t uint a uint bb uint c uint to uint
+  o = ir_op b 46 t 0 3
+  ir_set o 0 a
+  ir_set o 1 bb
+  ir_set o 2 c
+  ret ir_res o
+end
+
+fn wn_bitcast b uint t uint x uint to uint
+  o = ir_op b 37 t 0 1
+  ir_set o 0 x
+  ret ir_res o
+end
+
+fn wn_conv b uint t uint x uint to uint
+  o = ir_op b 36 t 0 1
+  ir_set o 0 x
+  ret ir_res o
+end
+
+fn wn_vsplat b uint s uint to uint
+  o = ir_op b 100 get wn_vt 0 0 1
+  ir_set o 0 s
+  ret ir_res o
+end
+
+fn wn_vext b uint lane ulong v uint to uint
+  o = ir_op b 101 13 lane 1
+  ir_set o 0 v
+  ret ir_res o
+end
+
+fn wn_hsum b uint v uint to uint
+  r01 = wn_bin b 10 13 wn_vext b 0 v wn_vext b 1 v
+  r23 = wn_bin b 10 13 wn_vext b 2 v wn_vext b 3 v
+  ret wn_bin b 10 13 r01 r23
+end
+
+fn wn_chk_bnd b uint tk uint r uint idx uint cnt uint to uint
+  o = ir_op b 79 0 3 4
+  ir_set o 0 tk
+  ir_set o 1 r
+  ir_set o 2 idx
+  ir_set o 3 cnt
+  ret ir_otok o
+end
+
+fn wn_fact_inb b uint r uint idx uint cnt uint to void
+  o = ir_op b 92 0 1 3
+  ir_set o 0 r
+  ir_set o 1 idx
+  ir_set o 2 cnt
+end
+
+fn wn_load_f b uint tk uint r uint idx uint k1 uint to uint
+  wn_fact_inb b r idx k1
+  o = ir_op b 42 13 0 3
+  ir_set o 0 tk
+  ir_set o 1 r
+  ir_set o 2 idx
+  ret ir_res o
+end
+
+fn wn_store_f b uint tk uint r uint idx uint val uint to uint
+  wn_fact_inb b r idx get wn_v 3
+  o = ir_op b 43 0 0 4
+  ir_set o 0 tk
+  ir_set o 1 r
+  ir_set o 2 idx
+  ir_set o 3 val
+  ret ir_otok o
+end
+
+fn wn_vload_f b uint tk uint r uint idx uint k4 uint to uint
+  wn_fact_inb b r idx k4
+  o = ir_op b 58 get wn_vt 0 0 3
+  ir_set o 0 tk
+  ir_set o 1 r
+  ir_set o 2 idx
+  ret ir_res o
+end
+
+fn wn_vstore_f b uint tk uint r uint idx uint val uint to uint
+  wn_fact_inb b r idx get wn_v 5
+  o = ir_op b 59 0 0 4
+  ir_set o 0 tk
+  ir_set o 1 r
+  ir_set o 2 idx
+  ir_set o 3 val
+  ret ir_otok o
+end
+
+fn wn_gaddr b uint idx ulong to uint
+  ret ir_res ir_op b 52 get wn_rt idx get wn_g idx 0
+end
+
+fn wn_cbr b uint tk uint cond uint bt uint bf uint to void
+  o = ir_op b 61 0 0 4
+  ir_set o 0 tk
+  ir_set o 1 cond
+  ir_set o 2 bt
+  ir_set o 3 bf
+end
+
+fn wn_ret b uint tk uint to void
+  o = ir_op b 62 0 0 1
+  ir_set o 0 tk
+end
+
+fn wn_br1 b uint dst uint tk uint a0 uint to void
+  o = ir_op b 60 0 0 3
+  ir_set o 0 dst
+  ir_set o 1 tk
+  ir_set o 2 a0
+end
+
+fn wn_br2 b uint dst uint tk uint a0 uint a1 uint to void
+  o = ir_op b 60 0 0 4
+  ir_set o 0 dst
+  ir_set o 1 tk
+  ir_set o 2 a0
+  ir_set o 3 a1
+end
+
+fn wn_br_arr b uint dst uint tk uint k uint vbase ulong cnt ulong to void
+  o = ir_op b 60 0 0 uint add cnt ulong 3
+  ir_set o 0 dst
+  ir_set o 1 tk
+  ir_set o 2 k
+  for i ulong cnt bound 20
+    ir_set o uint add i ulong 3 get wn_v add vbase i
+  end
+end
+
+fn wn_mk_blks f uint cnt ulong to void
+  for i ulong cnt bound 24
+    put wn_b i ir_blk f
+  end
+end
+
+fn wn_init_consts b0 uint to void
+  put wn_v 2 wn_k b0 5 0
+  put wn_v 3 wn_k b0 5 1
+  put wn_v 4 wn_k b0 5 2
+  put wn_v 5 wn_k b0 5 4
+  put wn_v 6 wn_k b0 5 8
+  put wn_v 7 wn_vsplat b0 wn_k b0 13 0
+  put wn_v 120 wn_k b0 5 3
+end
+
+fn wn_reset_fn f uint to void
+  put wn_ng 0 ulong 0
+  p = get i_fp1 f
+  idx = ulong 0
+  while ne p 0 bound 16
+    put wn_p idx p
+    p = get i_vnx p
+    idx = add idx ulong 1
+  end
+  put i_fb1 f 0
+  put i_fbt f 0
+  put i_fnb f 0
+  put wn_vt 0 ir_tvec 13 4
+end
+
+fn wn_add_glob gid ulong rty uint to void
+  n = get wn_ng 0
+  for i ulong n bound 8
+    if eq get wn_g i gid
+      ret
+    end
+  end
+  if lt n ulong 8
+    put wn_g n gid
+    put wn_rt n rty
+    put wn_ng 0 add n ulong 1
+  end
+end
+
+fn wn_scan_fn f uint to ulong
+  tag = ulong 0
+  put wn_ng 0 ulong 0
+  b = get i_fb1 f
+  while ne b 0 bound 4096
+    o = get i_bo1 b
+    while ne o 0 bound 65536
+      op = uint get i_oop o
+      if eq op 1
+        im = get i_oim o
+        if ge im WN_TAG_GEMM_EW
+          if le im WN_TAG_MEL_DFT
+            tag = im
+          end
+        end
+      end
+      if eq op 52
+        wn_add_glob get i_oim o get i_oty o
+      end
+      o = get i_onx o
+    end
+    b = get i_bnx b
+  end
+  ret tag
+end
+
+note ========================================================================
+note Kernel 1 & 2: 4x8 Register-Tiled NEON FMA GEMM (k_gemm4x8_ew / k_gemm4x8_dw)
+note ========================================================================
+
+fn wn_gemm_setup_a b0 uint to void
+  put wn_v 0 wn_gaddr b0 0
+  put wn_v 1 wn_gaddr b0 1
+  wn_init_consts b0
+  k32 = wn_k b0 5 32
+  kmsk = wn_k b0 5 4294967295
+  put wn_v 8 wn_bin b0 21 5 get wn_p 4 k32
+  put wn_v 9 wn_bin b0 16 5 get wn_p 4 kmsk
+  fl = wn_bin b0 21 5 get wn_p 5 k32
+  put wn_v 10 wn_bin b0 16 5 fl get wn_v 3
+  put wn_v 11 wn_bin b0 16 5 fl get wn_v 4
+  put wn_v 12 wn_bin b0 16 5 get wn_p 5 kmsk
+end
+
+fn wn_gemm_setup_b b0 uint f uint to void
+  astr = get wn_v 12
+  ncols = get wn_v 8
+  kdim = get wn_v 9
+  put wn_v 13 get wn_p 0
+  put wn_v 14 wn_bin b0 10 5 get wn_v 13 astr
+  put wn_v 15 wn_bin b0 10 5 get wn_v 14 astr
+  put wn_v 16 wn_bin b0 10 5 get wn_v 15 astr
+  put wn_v 21 wn_bin b0 12 5 kdim get wn_v 5
+  tk = ir_ftok f
+  for r ulong 4
+    tk = wn_chk_bnd b0 tk get wn_v 0 get wn_v add 13 r kdim
+  end
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 3 wn_bin b0 12 5 ncols get wn_v 5
+  tk = wn_chk_bnd b0 tk get wn_v 1 get wn_p 1 wn_bin b0 12 5 ncols kdim
+  put wn_v 23 tk
+end
+
+fn wn_gemm_kstep bk uint tk uint step ulong to void
+  k1 = get wn_v 3
+  k4 = get wn_v 5
+  vt = get wn_vt 0
+  pw0 = get wn_v 40
+  pw1 = get wn_v 41
+  src = ulong 50
+  if gt step ulong 0
+    pw0 = wn_bin bk 10 5 pw0 k4
+    pw1 = wn_bin bk 10 5 pw1 k4
+    put wn_v 40 pw0
+    put wn_v 41 pw1
+    src = ulong 80
+  end
+  w0 = wn_vload_f bk tk get wn_v 1 pw0 k4
+  w1 = wn_vload_f bk tk get wn_v 1 pw1 k4
+  for r ulong 4
+    pr = get wn_v add 42 r
+    if gt step ulong 0
+      pr = wn_bin bk 10 5 pr k1
+      put wn_v add 42 r pr
+    end
+    sr = wn_vsplat bk wn_load_f bk tk get wn_v 0 pr k1
+    put wn_v add 80 mul r 2 wn_fma bk vt sr w0 get wn_v add src mul r 2
+    put wn_v add 81 mul r 2 wn_fma bk vt sr w1 get wn_v add add src ulong 1 mul r 2
+  end
+end
+
+fn wn_gemm_bias_res to void
+  vt = get wn_vt 0
+  k4 = get wn_v 5
+  nv = get wn_v 30
+  b1 = get wn_b 5
+  btk1 = ir_btok b1
+  bo0 = wn_bin b1 10 5 get wn_p 2 nv
+  bv0 = wn_vload_f b1 btk1 get wn_v 1 bo0 k4
+  bv1 = wn_vload_f b1 btk1 get wn_v 1 wn_bin b1 10 5 bo0 k4 k4
+  wn_br2 b1 get wn_b 7 btk1 bv0 bv1
+
+  b0 = get wn_b 6
+  wn_br2 b0 get wn_b 7 ir_btok b0 get wn_v 7 get wn_v 7
+
+  bm = get wn_b 7
+  mtk = ir_btok bm
+  put wn_v 34 ir_bpar bm vt
+  put wn_v 35 ir_bpar bm vt
+  wn_cbr bm mtk wn_bin bm 31 1 get wn_v 11 get wn_v 2 get wn_b 8 get wn_b 9
+end
+
+fn wn_gemm_res_init to void
+  vt = get wn_vt 0
+  k4 = get wn_v 5
+  nv = get wn_v 30
+  ncols = get wn_v 8
+  br1 = get wn_b 8
+  rtk1 = ir_btok br1
+  cr = wn_bin br1 10 5 get wn_p 3 nv
+  for r ulong 4
+    co1 = wn_bin br1 10 5 cr k4
+    put wn_v add 50 mul r 2 wn_bin br1 10 vt get wn_v 34 wn_vload_f br1 rtk1 get wn_v 0 cr k4
+    put wn_v add 51 mul r 2 wn_bin br1 10 vt get wn_v 35 wn_vload_f br1 rtk1 get wn_v 0 co1 k4
+    if lt r ulong 3
+      cr = wn_bin br1 10 5 cr ncols
+    end
+  end
+  wn_br_arr br1 get wn_b 10 rtk1 get wn_v 2 50 8
+
+  br0 = get wn_b 9
+  for r ulong 4
+    put wn_v add 50 mul r 2 get wn_v 34
+    put wn_v add 51 mul r 2 get wn_v 35
+  end
+  wn_br_arr br0 get wn_b 10 ir_btok br0 get wn_v 2 50 8
+end
+
+fn wn_gemm_kloop to void
+  vt = get wn_vt 0
+  bkh = get wn_b 10
+  ktk = ir_btok bkh
+  kv = ir_bpar bkh 5
+  for i ulong 8
+    put wn_v add 50 i ir_bpar bkh vt
+  end
+  wn_cbr bkh ktk wn_bin bkh 32 1 kv get wn_v 9 get wn_b 11 get wn_b 12
+
+  bkb = get wn_b 11
+  btk = ir_btok bkb
+  k4v = wn_bin bkb 20 5 kv get wn_v 4
+  put wn_v 40 wn_bin bkb 10 5 get wn_v 32 k4v
+  put wn_v 41 wn_bin bkb 10 5 get wn_v 33 k4v
+  for r ulong 4
+    put wn_v add 42 r wn_bin bkb 10 5 get wn_v add 13 r kv
+  end
+  wn_gemm_kstep bkb btk ulong 0
+  wn_gemm_kstep bkb btk ulong 1
+  wn_gemm_kstep bkb btk ulong 2
+  wn_gemm_kstep bkb btk ulong 3
+  wn_br_arr bkb bkh btk wn_bin bkb 10 5 kv get wn_v 5 80 8
+end
+
+fn wn_gemm_store to void
+  bkx = get wn_b 12
+  xtk = ir_btok bkx
+  nv = get wn_v 30
+  ncols = get wn_v 8
+  cr = wn_bin bkx 10 5 get wn_p 3 nv
+  for r ulong 4
+    co1 = wn_bin bkx 10 5 cr get wn_v 5
+    xtk = wn_vstore_f bkx xtk get wn_v 0 cr get wn_v add 50 mul r 2
+    xtk = wn_vstore_f bkx xtk get wn_v 0 co1 get wn_v add 51 mul r 2
+    if lt r ulong 3
+      cr = wn_bin bkx 10 5 cr ncols
+    end
+  end
+  wn_br1 bkx get wn_b 3 xtk wn_bin bkx 10 5 nv get wn_v 6
+  wn_ret get wn_b 13 ir_btok get wn_b 13
+end
+
+fn wn_rewrite_gemm4x8 f uint to void
+  wn_reset_fn f
+  wn_mk_blks f 14
+  b0 = get wn_b 0
+  wn_gemm_setup_a b0
+  wn_gemm_setup_b b0 f
+  has_b = wn_bin b0 31 1 get wn_v 10 get wn_v 2
+  put wn_v 25 has_b
+  wn_cbr b0 get wn_v 23 has_b get wn_b 1 get wn_b 2
+
+  tkcb = wn_chk_bnd get wn_b 1 ir_btok get wn_b 1 get wn_v 1 get wn_p 2 get wn_v 8
+  wn_br1 get wn_b 1 get wn_b 3 tkcb get wn_v 2
+  wn_br1 get wn_b 2 get wn_b 3 ir_btok get wn_b 2 get wn_v 2
+
+  bnh = get wn_b 3
+  ntk = ir_btok bnh
+  nv = ir_bpar bnh 5
+  put wn_v 30 nv
+  w0 = wn_bin bnh 10 5 get wn_p 1 wn_bin bnh 12 5 nv get wn_v 9
+  put wn_v 32 w0
+  put wn_v 33 wn_bin bnh 10 5 w0 get wn_v 21
+  wn_cbr bnh ntk wn_bin bnh 32 1 nv get wn_v 8 get wn_b 4 get wn_b 13
+
+  wn_cbr get wn_b 4 ir_btok get wn_b 4 has_b get wn_b 5 get wn_b 6
+  wn_gemm_bias_res
+  wn_gemm_res_init
+  wn_gemm_kloop
+  wn_gemm_store
+end
+
+note ========================================================================
+note Kernel 3: k_attn_qkt4(q_off, k_base, k_stride, sc_off, n_keys, scale_bits)
+note ========================================================================
+
+fn wn_qkt_dot16 bk uint tk uint base uint to uint
+  vt = get wn_vt 0
+  a = get wn_v 7
+  for u ulong 16
+    idx = base
+    if gt u ulong 0
+      idx = wn_bin bk 10 5 base wn_k bk 5 mul u ulong 4
+    end
+    kv = wn_vload_f bk tk get wn_v 0 idx get wn_v 5
+    a = wn_fma bk vt get wn_v add 16 u kv a
+  end
+  ret a
+end
+
+fn wn_qkt_setup f uint to void
+  b0 = get wn_b 0
+  put wn_v 0 wn_gaddr b0 0
+  wn_init_consts b0
+  put wn_v 8 get wn_p 5
+  tk = ir_ftok f
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 0 wn_k b0 5 64
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 3 get wn_p 4
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 1 wn_bin b0 12 5 get wn_p 4 get wn_p 2
+  for u ulong 16
+    qi = get wn_p 0
+    if gt u ulong 0
+      qi = wn_bin b0 10 5 qi wn_k b0 5 mul u ulong 4
+    end
+    put wn_v add 16 u wn_vload_f b0 tk get wn_v 0 qi get wn_v 5
+  end
+  wn_br1 b0 get wn_b 1 tk get wn_v 2
+end
+
+fn wn_qkt_body4 to void
+  b4h = get wn_b 1
+  j4 = ir_bpar b4h 5
+  put wn_v 32 j4
+  c4 = wn_bin b4h 32 1 wn_bin b4h 10 5 j4 get wn_v 120 get wn_p 4
+  wn_cbr b4h ir_btok b4h c4 get wn_b 2 get wn_b 3
+
+  b4b = get wn_b 2
+  tk = ir_btok b4b
+  kb = wn_bin b4b 10 5 get wn_p 1 wn_bin b4b 12 5 j4 get wn_p 2
+  so = wn_bin b4b 10 5 get wn_p 3 j4
+  for r ulong 4
+    a = wn_qkt_dot16 b4b tk kb
+    sc = wn_bin b4b 12 13 wn_hsum b4b a get wn_v 8
+    tk = wn_store_f b4b tk get wn_v 0 so sc
+    if lt r ulong 3
+      kb = wn_bin b4b 10 5 kb get wn_p 2
+      so = wn_bin b4b 10 5 so get wn_v 3
+    end
+  end
+  wn_br1 b4b b4h tk wn_bin b4b 10 5 j4 get wn_v 5
+end
+
+fn wn_rewrite_attn_qkt4 f uint to void
+  wn_reset_fn f
+  wn_mk_blks f 7
+  wn_qkt_setup f
+  wn_qkt_body4
+
+  wn_br1 get wn_b 3 get wn_b 4 ir_btok get wn_b 3 get wn_v 32
+
+  b1h = get wn_b 4
+  j1 = ir_bpar b1h 5
+  wn_cbr b1h ir_btok b1h wn_bin b1h 32 1 j1 get wn_p 4 get wn_b 5 get wn_b 6
+
+  b1b = get wn_b 5
+  tk1 = ir_btok b1b
+  kbt = wn_bin b1b 10 5 get wn_p 1 wn_bin b1b 12 5 j1 get wn_p 2
+  acc1 = wn_qkt_dot16 b1b tk1 kbt
+  tk1 = wn_store_f b1b tk1 get wn_v 0 wn_bin b1b 10 5 get wn_p 3 j1 wn_bin b1b 12 13 wn_hsum b1b acc1 get wn_v 8
+  wn_br1 b1b b1h tk1 wn_bin b1b 10 5 j1 get wn_v 3
+
+  wn_ret get wn_b 6 ir_btok get wn_b 6
+end
+
+note ========================================================================
+note Kernel 4: k_attn_pv64(sc_off, v_base, v_stride, out_off, n_keys, thresh_bits)
+note ========================================================================
+
+fn wn_pv_setup f uint to void
+  b0 = get wn_b 0
+  put wn_v 0 wn_gaddr b0 0
+  wn_init_consts b0
+  put wn_v 8 get wn_p 5
+  tk = ir_ftok f
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 0 get wn_p 4
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 3 wn_k b0 5 64
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 1 wn_bin b0 12 5 get wn_p 4 get wn_p 2
+  for u ulong 16
+    put wn_v add 64 u get wn_v 7
+  end
+  wn_br_arr b0 get wn_b 1 tk get wn_v 2 64 16
+end
+
+fn wn_pv_body to void
+  vt = get wn_vt 0
+  ba = get wn_b 3
+  atk = ir_btok ba
+  wv = wn_vsplat ba get wn_v 9
+  vb = wn_bin ba 10 5 get wn_p 1 wn_bin ba 12 5 get wn_v 10 get wn_p 2
+  for u ulong 16
+    vi = vb
+    if gt u ulong 0
+      vi = wn_bin ba 10 5 vb wn_k ba 5 mul u ulong 4
+    end
+    vv = wn_vload_f ba atk get wn_v 0 vi get wn_v 5
+    put wn_v add 80 u wn_fma ba vt wv vv get wn_v add 64 u
+  end
+  wn_br_arr ba get wn_b 1 atk wn_bin ba 10 5 get wn_v 10 get wn_v 3 80 16
+end
+
+fn wn_pv_exit to void
+  bs = get wn_b 4
+  wn_br_arr bs get wn_b 1 ir_btok bs wn_bin bs 10 5 get wn_v 10 get wn_v 3 64 16
+
+  bx = get wn_b 5
+  xtk = ir_btok bx
+  for u ulong 16
+    oi = get wn_p 3
+    if gt u ulong 0
+      oi = wn_bin bx 10 5 oi wn_k bx 5 mul u ulong 4
+    end
+    xtk = wn_vstore_f bx xtk get wn_v 0 oi get wn_v add 64 u
+  end
+  wn_ret bx xtk
+end
+
+fn wn_rewrite_attn_pv64 f uint to void
+  wn_reset_fn f
+  wn_mk_blks f 6
+  wn_pv_setup f
+  vt = get wn_vt 0
+
+  bh = get wn_b 1
+  jv = ir_bpar bh 5
+  put wn_v 10 jv
+  for u ulong 16
+    put wn_v add 64 u ir_bpar bh vt
+  end
+  wn_cbr bh ir_btok bh wn_bin bh 32 1 jv get wn_p 4 get wn_b 2 get wn_b 5
+
+  bc = get wn_b 2
+  ctk = ir_btok bc
+  w = wn_load_f bc ctk get wn_v 0 wn_bin bc 10 5 get wn_p 0 jv get wn_v 3
+  put wn_v 9 w
+  wn_cbr bc ctk wn_bin bc 34 1 w get wn_v 8 get wn_b 3 get wn_b 4
+
+  wn_pv_body
+  wn_pv_exit
+end
+
+note ========================================================================
+note Kernel 5: k_matvec4_dw(x_off, w_off, b_off, y_off, nk_pack, flags)
+note ========================================================================
+
+fn wn_mv_setup f uint to void
+  b0 = get wn_b 0
+  put wn_v 0 wn_gaddr b0 0
+  put wn_v 1 wn_gaddr b0 1
+  wn_init_consts b0
+  k32 = wn_k b0 5 32
+  kmsk = wn_k b0 5 4294967295
+  put wn_v 8 wn_bin b0 21 5 get wn_p 4 k32
+  put wn_v 9 wn_bin b0 16 5 get wn_p 4 kmsk
+  put wn_v 10 wn_bin b0 31 1 wn_bin b0 16 5 get wn_p 5 get wn_v 3 get wn_v 2
+  put wn_v 11 wn_bin b0 31 1 wn_bin b0 16 5 get wn_p 5 get wn_v 4 get wn_v 2
+  tk = ir_ftok f
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 0 get wn_v 9
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 3 get wn_v 8
+  tk = wn_chk_bnd b0 tk get wn_v 1 get wn_p 1 wn_bin b0 12 5 get wn_v 8 get wn_v 9
+  wn_cbr b0 tk get wn_v 10 get wn_b 1 get wn_b 2
+  tkcb = wn_chk_bnd get wn_b 1 ir_btok get wn_b 1 get wn_v 1 get wn_p 2 get wn_v 8
+  wn_br1 get wn_b 1 get wn_b 3 tkcb get wn_v 2
+  wn_br1 get wn_b 2 get wn_b 3 ir_btok get wn_b 2 get wn_v 2
+end
+
+fn wn_mv_kstep bk uint tk uint step ulong to void
+  vt = get wn_vt 0
+  k4 = get wn_v 5
+  koff = get wn_v 35
+  src = ulong 50
+  if eq step ulong 1
+    koff = wn_bin bk 10 5 koff k4
+    src = ulong 80
+  end
+  xv = wn_vload_f bk tk get wn_v 0 wn_bin bk 10 5 get wn_p 0 koff k4
+  for r ulong 4
+    wv = wn_vload_f bk tk get wn_v 1 wn_bin bk 10 5 get wn_v add 36 r koff k4
+    put wn_v add 80 r wn_fma bk vt xv wv get wn_v add src r
+  end
+end
+
+fn wn_mv_kloop to void
+  vt = get wn_vt 0
+  bnh = get wn_b 3
+  nv = ir_bpar bnh 5
+  put wn_v 30 nv
+  wn_cbr bnh ir_btok bnh wn_bin bnh 32 1 nv get wn_v 8 get wn_b 4 get wn_b 13
+
+  bd = get wn_b 4
+  w0 = wn_bin bd 10 5 get wn_p 1 wn_bin bd 12 5 nv get wn_v 9
+  put wn_v 36 w0
+  put wn_v 37 wn_bin bd 10 5 w0 get wn_v 9
+  put wn_v 38 wn_bin bd 10 5 get wn_v 37 get wn_v 9
+  put wn_v 39 wn_bin bd 10 5 get wn_v 38 get wn_v 9
+  for r ulong 4
+    put wn_v add 50 r get wn_v 7
+  end
+  wn_br_arr bd get wn_b 5 ir_btok bd get wn_v 2 50 4
+
+  bkh = get wn_b 5
+  kv = ir_bpar bkh 5
+  put wn_v 35 kv
+  for r ulong 4
+    put wn_v add 50 r ir_bpar bkh vt
+  end
+  wn_cbr bkh ir_btok bkh wn_bin bkh 32 1 kv get wn_v 9 get wn_b 6 get wn_b 7
+
+  bkb = get wn_b 6
+  btk = ir_btok bkb
+  wn_mv_kstep bkb btk ulong 0
+  wn_mv_kstep bkb btk ulong 1
+  wn_br_arr bkb bkh btk wn_bin bkb 10 5 kv get wn_v 6 80 4
+end
+
+fn wn_mv_epilog to void
+  bkx = get wn_b 7
+  for r ulong 4
+    put wn_v add 60 r wn_hsum bkx get wn_v add 50 r
+  end
+  wn_cbr bkx ir_btok bkx get wn_v 10 get wn_b 8 get wn_b 9
+
+  bb1 = get wn_b 8
+  btk1 = ir_btok bb1
+  bo = wn_bin bb1 10 5 get wn_p 2 get wn_v 30
+  for r ulong 4
+    put wn_v add 64 r wn_bin bb1 10 13 get wn_v add 60 r wn_load_f bb1 btk1 get wn_v 1 bo get wn_v 3
+    if lt r ulong 3
+      bo = wn_bin bb1 10 5 bo get wn_v 3
+    end
+  end
+  o = ir_op bb1 60 0 0 6
+  ir_set o 0 get wn_b 10
+  ir_set o 1 btk1
+  for r ulong 4
+    ir_set o uint add r ulong 2 get wn_v add 64 r
+  end
+
+  bb0 = get wn_b 9
+  o2 = ir_op bb0 60 0 0 6
+  ir_set o2 0 get wn_b 10
+  ir_set o2 1 ir_btok bb0
+  for r ulong 4
+    ir_set o2 uint add r ulong 2 get wn_v add 60 r
+  end
+end
+
+fn wn_mv_store to void
+  bm = get wn_b 10
+  for r ulong 4
+    put wn_v add 68 r ir_bpar bm 13
+  end
+  yo = wn_bin bm 10 5 get wn_p 3 get wn_v 30
+  for r ulong 4
+    put wn_v add 72 r yo
+    if lt r ulong 3
+      yo = wn_bin bm 10 5 yo get wn_v 3
+    end
+  end
+  wn_cbr bm ir_btok bm get wn_v 11 get wn_b 11 get wn_b 12
+
+  br1 = get wn_b 11
+  rtk1 = ir_btok br1
+  for r ulong 4
+    yr = get wn_v add 72 r
+    v = wn_bin br1 10 13 wn_load_f br1 rtk1 get wn_v 0 yr get wn_v 3 get wn_v add 68 r
+    rtk1 = wn_store_f br1 rtk1 get wn_v 0 yr v
+  end
+  wn_br1 br1 get wn_b 3 rtk1 wn_bin br1 10 5 get wn_v 30 get wn_v 5
+
+  br0 = get wn_b 12
+  rtk0 = ir_btok br0
+  for r ulong 4
+    rtk0 = wn_store_f br0 rtk0 get wn_v 0 get wn_v add 72 r get wn_v add 68 r
+  end
+  wn_br1 br0 get wn_b 3 rtk0 wn_bin br0 10 5 get wn_v 30 get wn_v 5
+
+  wn_ret get wn_b 13 ir_btok get wn_b 13
+end
+
+fn wn_rewrite_matvec4_dw f uint to void
+  wn_reset_fn f
+  wn_mk_blks f 14
+  wn_mv_setup f
+  wn_mv_kloop
+  wn_mv_epilog
+  wn_mv_store
+end
+
+note ========================================================================
+note Kernel 6 & 7: k_dot4_emb0 / k_dot4_emb1(dn_off, r0_off, out_off)
+note ========================================================================
+
+fn wn_emb_kstep bb uint tk uint kv uint src ulong to void
+  vt = get wn_vt 0
+  k4 = get wn_v 5
+  xv = wn_vload_f bb tk get wn_v 0 wn_bin bb 10 5 get wn_p 0 kv k4
+  for r ulong 4
+    ev = wn_vload_f bb tk get wn_v 1 wn_bin bb 10 5 get wn_v add 36 r kv k4
+    put wn_v add 80 r wn_fma bb vt xv ev get wn_v add src r
+  end
+end
+
+fn wn_emb_setup f uint to void
+  b0 = get wn_b 0
+  put wn_v 0 wn_gaddr b0 0
+  put wn_v 1 wn_gaddr b0 1
+  wn_init_consts b0
+  k384 = wn_k b0 5 384
+  put wn_v 8 k384
+  put wn_v 36 get wn_p 1
+  for r ulong 3
+    put wn_v add 37 r wn_bin b0 10 5 get wn_v add 36 r k384
+  end
+  tk = ir_ftok f
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 0 k384
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 2 get wn_v 5
+  tk = wn_chk_bnd b0 tk get wn_v 1 get wn_p 1 wn_k b0 5 1536
+  for r ulong 4
+    put wn_v add 50 r get wn_v 7
+  end
+  wn_br_arr b0 get wn_b 1 tk get wn_v 2 50 4
+end
+
+fn wn_rewrite_dot4_emb f uint to void
+  wn_reset_fn f
+  wn_mk_blks f 4
+  wn_emb_setup f
+  vt = get wn_vt 0
+
+  bh = get wn_b 1
+  kv = ir_bpar bh 5
+  for r ulong 4
+    put wn_v add 50 r ir_bpar bh vt
+  end
+  wn_cbr bh ir_btok bh wn_bin bh 32 1 kv get wn_v 8 get wn_b 2 get wn_b 3
+
+  bb = get wn_b 2
+  btk = ir_btok bb
+  wn_emb_kstep bb btk kv ulong 50
+  wn_emb_kstep bb btk wn_bin bb 10 5 kv get wn_v 5 ulong 80
+  wn_br_arr bb bh btk wn_bin bb 10 5 kv get wn_v 6 80 4
+
+  bx = get wn_b 3
+  xtk = ir_btok bx
+  oo = get wn_p 2
+  for r ulong 4
+    xtk = wn_store_f bx xtk get wn_v 0 oo wn_hsum bx get wn_v add 50 r
+    if lt r ulong 3
+      oo = wn_bin bx 10 5 oo get wn_v 3
+    end
+  end
+  wn_ret bx xtk
+end
+
+note ========================================================================
+note Kernel 8: k_mel_dft4(frame_off, cos_off, sin_off, pwr_off)
+note ========================================================================
+
+fn wn_mel_kstep bb uint tk uint nv uint src ulong to void
+  vt = get wn_vt 0
+  k4 = get wn_v 5
+  x = wn_vload_f bb tk get wn_v 0 wn_bin bb 10 5 get wn_p 0 nv k4
+  cv = wn_vload_f bb tk get wn_v 1 wn_bin bb 10 5 get wn_v 32 nv k4
+  sv = wn_vload_f bb tk get wn_v 1 wn_bin bb 10 5 get wn_v 33 nv k4
+  put wn_v 80 wn_fma bb vt x cv get wn_v src
+  put wn_v 81 wn_fma bb vt x sv get wn_v add src ulong 1
+end
+
+fn wn_mel_setup f uint to void
+  b0 = get wn_b 0
+  put wn_v 0 wn_gaddr b0 0
+  put wn_v 1 wn_gaddr b0 1
+  wn_init_consts b0
+  put wn_v 8 wn_k b0 5 201
+  put wn_v 9 wn_k b0 5 400
+  k80400 = wn_k b0 5 80400
+  tk = ir_ftok f
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 0 get wn_v 9
+  tk = wn_chk_bnd b0 tk get wn_v 0 get wn_p 3 get wn_v 8
+  tk = wn_chk_bnd b0 tk get wn_v 1 get wn_p 1 k80400
+  tk = wn_chk_bnd b0 tk get wn_v 1 get wn_p 2 k80400
+  wn_br1 b0 get wn_b 1 tk get wn_v 2
+end
+
+fn wn_mel_inner to void
+  vt = get wn_vt 0
+  bnh = get wn_b 3
+  nv = ir_bpar bnh 5
+  put wn_v 50 ir_bpar bnh vt
+  put wn_v 51 ir_bpar bnh vt
+  wn_cbr bnh ir_btok bnh wn_bin bnh 32 1 nv get wn_v 9 get wn_b 4 get wn_b 5
+
+  bnb = get wn_b 4
+  btk = ir_btok bnb
+  wn_mel_kstep bnb btk nv ulong 50
+  wn_mel_kstep bnb btk wn_bin bnb 10 5 nv get wn_v 5 ulong 80
+  wn_br_arr bnb bnh btk wn_bin bnb 10 5 nv get wn_v 6 80 2
+
+  bnx = get wn_b 5
+  re = wn_hsum bnx get wn_v 50
+  im = wn_hsum bnx get wn_v 51
+  pw = wn_bin bnx 10 13 wn_bin bnx 12 13 re re wn_bin bnx 12 13 im im
+  xtk = wn_store_f bnx ir_btok bnx get wn_v 0 wn_bin bnx 10 5 get wn_p 3 get wn_v 10 pw
+  wn_br1 bnx get wn_b 1 xtk wn_bin bnx 10 5 get wn_v 10 get wn_v 3
+end
+
+fn wn_rewrite_mel_dft4 f uint to void
+  wn_reset_fn f
+  wn_mk_blks f 7
+  wn_mel_setup f
+
+  bfh = get wn_b 1
+  kf = ir_bpar bfh 5
+  put wn_v 10 kf
+  wn_cbr bfh ir_btok bfh wn_bin bfh 32 1 kf get wn_v 8 get wn_b 2 get wn_b 6
+
+  bfb = get wn_b 2
+  ko = wn_bin bfb 12 5 kf get wn_v 9
+  put wn_v 32 wn_bin bfb 10 5 get wn_p 1 ko
+  put wn_v 33 wn_bin bfb 10 5 get wn_p 2 ko
+  put wn_v 50 get wn_v 7
+  put wn_v 51 get wn_v 7
+  wn_br_arr bfb get wn_b 3 ir_btok bfb get wn_v 2 50 2
+
+  wn_mel_inner
+  wn_ret get wn_b 6 ir_btok get wn_b 6
+end
+
+fn wn_count idx ulong to ulong
+  t = get wn_rt idx
+  if ne get i_tk t 4
+    ret 0
+  end
+  a = get i_t1 t
+  if or ne get i_tk a 2 ne get i_t1 a 13
+    ret 0
+  end
+  ret ulong get i_t2 a
+end
+fn wn_expected tag ulong to ulong
+  if eq tag WN_TAG_GEMM_EW
+    ret 9008128
+  end
+  if or eq tag WN_TAG_GEMM_DW eq tag WN_TAG_MATVEC_DW
+    ret 10506240
+  end
+  if eq tag WN_TAG_DOT_EMB0
+    ret 16777216
+  end
+  if eq tag WN_TAG_DOT_EMB1
+    ret 3150000
+  end
+  if eq tag WN_TAG_MEL_DFT
+    ret 184320
+  end
+  ret 0
+end
+fn main to int
+  if eq ar_rdin 0 2
+    ret int 23
+  end
+  n = get ar_inl 0
+  r = ir_read 0 n
+  if ne r 0
+    ret int r
+  end
+  nf = get i_n 3
+  seen = ulong 0
+  for i ulong nf bound 65536
+    f = uint add i 1
+    tag = wn_scan_fn f
+    if eq tag 0
+      continue
+    end
+    bit = shl 1 sub tag WN_TAG_GEMM_EW
+    if ne and seen bit 0
+      ret int 28
+    end
+    seen = or seen bit
+    if or eq get wn_ng 0 0 ne wn_count 0 12582912
+      ret int 29
+    end
+    expected = wn_expected tag
+    if ne expected 0
+      if or ne get wn_ng 0 2 ne wn_count 1 expected
+        ret int 30
+      end
+    end
+    if or eq tag WN_TAG_GEMM_EW eq tag WN_TAG_GEMM_DW
+      wn_rewrite_gemm4x8 f
+    end
+    if eq tag WN_TAG_ATTN_QKT
+      wn_rewrite_attn_qkt4 f
+    end
+    if eq tag WN_TAG_ATTN_PV
+      wn_rewrite_attn_pv64 f
+    end
+    if eq tag WN_TAG_MATVEC_DW
+      wn_rewrite_matvec4_dw f
+    end
+    if or eq tag WN_TAG_DOT_EMB0 eq tag WN_TAG_DOT_EMB1
+      wn_rewrite_dot4_emb f
+    end
+    if eq tag WN_TAG_MEL_DFT
+      wn_rewrite_mel_dft4 f
+    end
+  end
+  if ne seen 255
+    ret int 31
+  end
+  w = ir_wr
+  if eq ar_out 1 1 0 w 0
+    ret int 27
+  end
+  ret int 0
+end

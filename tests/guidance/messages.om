@@ -1,2 +1,6 @@
 text trial_turn "Droid three point to object two, actually object four"
+text trial_shared "Droid three, locate card two. Actually, show me card four."
+text trial_stop "Stop droid three."
+text trial_bad "Droid one, press seven"
+text trial_cross "Shared command parsing, corrected native object, non-point rejection and targeted stop passed.\n"
 text trial_ok "Four droid targets, correction during typing, local stop, privacy and human ownership passed.\n"

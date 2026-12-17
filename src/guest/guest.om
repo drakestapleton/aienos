@@ -1500,14 +1500,10 @@ text sn_dict "zero one two three four five six seven eight nine ten eleven twelv
 global pi_state ulong 80
 global ai_focus ulong 40
 global ai_patch uchar 768
-global ai_words ulong 25
 global ai_hint ulong 6
 global guide_state ulong 25
 text guide_tip "Pointing here"
 global ai_marks ulong 120
-text ai_point "point"
-text ai_object "object"
-text ai_instead "actually"
 text ai_back "append"
 text ai_front "prepend"
 text ai_refused "This droid could not edit the current plain text card."
@@ -25598,125 +25594,48 @@ end
 end
 end
 end
-fn ai_token raw view uchar * i ulong word view uchar * to bool
-if ge i get ai_words 0
-ret false
-end
-off = get ai_words add i 1
-if ne sub get ai_words add i 13 off len word
-ret false
-end
-for j ulong len word bound 12
-if ne vu_alpha get raw add off j get word j
-ret false
-end
-end
-ret true
-end
-fn ai_value raw view uchar * i ulong to ulong
-if ge i get ai_words 0
+note Share the desktop grammar while resolving only explicit native object numbers.
+fn ai_desktop_point raw view uchar * n ulong to ulong
+d = new ulong 8 0
+t = new ulong 194 0
+if ne dc_parse raw n true false d IX_POINT
 ret 0
 end
-if ai_token raw i ph_1
-ret 1
-end
-if ai_token raw i ph_2
-ret 2
-end
-if ai_token raw i ph_3
-ret 3
-end
-if ai_token raw i ph_4
-ret 4
-end
-if ai_token raw i ph_5
-ret 5
-end
-if ai_token raw i ph_6
-ret 6
-end
-if ai_token raw i ph_7
-ret 7
-end
-if ai_token raw i ph_8
-ret 8
-end
-if ai_token raw i ph_9
-ret 9
-end
-off = get ai_words add i 1
-n = sub get ai_words add i 13 off
-if gt n 2
+if or ne get d 6 1 ne get d 7 0
 ret 0
 end
-v = ulong 0
-for j ulong n bound 2
-c = get raw add off j
-if not wc_digit c
+if not dc_tokenize raw n t
 ret 0
 end
-v = add mul v 10 sub ulong c 48
-end
-ret v
-end
-fn ai_parse raw view uchar * n ulong to ulong
-if or gt n 760 gt n len raw
+count = get t 0
+if lt count 2
 ret 0
 end
-cnt = ulong 0
-inside = false
-for j ulong n bound 760
-c = get raw j
-if mn_word c
-if not inside
-if ge cnt 12
+i = sub count 2
+if ne get t add count 96 get d 3
 ret 0
 end
-put ai_words add cnt 1 j
-cnt = add cnt 1
-inside = true
+if eq get t add i 1 get d 2
+if not dc_is raw t i sx_object
+ret 0
 end
-put ai_words add cnt 12 add j 1
 else
-if not or or eq c 32 eq c 44 or eq c 46 eq c 33
+note Preserve the short correction "point to object two, actually four".
+if or lt i 2 ne get t add i 2 get d 2
 ret 0
 end
-inside = false
-end
-end
-put ai_words 0 cnt
-if not and ai_token raw 0 cp_droid ai_token raw 2 ai_point
+if not and dc_is raw t i dc_change dc_is raw t sub i 2 sx_object
 ret 0
 end
-who = ai_value raw 1
-if or eq who 0 gt who 4
-ret 0
 end
-i = ulong 3
-if ai_token raw i cp_to
-i = add i 1
-end
-if not ai_token raw i ai_object
-ret 0
-end
-i = add i 1
-id = ai_value raw i
+id = dc_integer raw t add i 1
 if or eq id 0 gt id 64
 ret 0
 end
-i = add i 1
-if ai_token raw i ai_instead
-i = add i 1
-if ai_token raw i ai_object
-i = add i 1
-end
-id = ai_value raw i
-i = add i 1
-end
-if or ne i cnt not sc_here id
+if not sc_here id
 ret 0
 end
-ret add mul who 128 id
+ret add mul get d 1 128 id
 end
 fn ai_speculate n ulong to void
 put ai_hint 0 0
@@ -25728,7 +25647,7 @@ raw = new uchar 768 0
 for j ulong n bound 760
 put raw j get vu_buf j
 end
-key = ai_parse raw n
+key = ai_desktop_point raw n
 if eq key 0
 ret
 end
@@ -25782,10 +25701,22 @@ if or ne get mstate 10 0 eq get vc_status 0 0
 ret false
 end
 raw = new uchar 768 0
+d = new ulong 8 0
 for j ulong n bound 760
 put raw j get mline j
 end
-key = ai_parse raw n
+if eq dc_parse raw n true true d IX_CANCEL
+actor = get d 1
+if and ge actor 1 le actor 4
+lk_disarm actor false
+ok = sb_control actor 0
+ai_retire actor
+mn_reply sw_cancel
+sc_notify
+ret true
+end
+end
+key = ai_desktop_point raw n
 if eq key 0
 ret false
 end

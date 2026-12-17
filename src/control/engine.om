@@ -13,6 +13,9 @@ const IX_PAUSE ulong 9
 const IX_RESUME ulong 10
 const IX_CANCEL ulong 11
 const IX_UNDO ulong 12
+const IX_PRESS ulong 13
+const IX_SCROLL ulong 14
+const IX_OPEN ulong 15
 const IX_VERIFIED ulong 1
 const IX_UNCHANGED ulong 2
 const IX_REFUSED ulong 3
@@ -42,7 +45,7 @@ const IX_PAUSED ulong 4
 const IX_PENDING ulong 8
 
 fn ix_write kind ulong to bool
-ret or and ge kind IX_APPEND le kind IX_REPLACE eq kind IX_UNDO
+ret or and ge kind IX_APPEND le kind IX_REPLACE and ge kind IX_UNDO le kind IX_OPEN
 end
 fn ix_current h view ulong 17 p view ulong 9 to bool
 if or lt get h IX_ACT 1 gt get h IX_ACT 4
@@ -77,7 +80,7 @@ ret false
 end
 end
 op = get p IX_OP
-if or lt op IX_INSPECT gt op IX_UNDO
+if or lt op IX_INSPECT gt op IX_OPEN
 ret false
 end
 if gt get p IX_FINAL 1
@@ -171,11 +174,13 @@ if ix_write get p IX_OP
 if le get r 2 get p IX_VER
 ret IX_UNCERTAIN
 end
+if le get p IX_OP IX_UNDO
 put h 5 get r 1
 put h 6 get r 2
 put h 7 get r 0
 if eq get p IX_OP IX_UNDO
 put h 7 0
+end
 end
 else
 if ne get r 2 get p IX_VER

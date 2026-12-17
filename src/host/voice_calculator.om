@@ -1,0 +1,204 @@
+note One Calculator display is shared. Process at most eight arithmetic keys and check every transition.
+note Slots 0 owner plus one, 1 next key, 2 earliest time, 3 expiry, 4 epoch, 5 originating voice flag.
+note Slots 6..12 retain app, window, current display, next display, request, focus owner and display element.
+global vq ulong 32
+global vq_keys ulong 12
+text vq_num "numberWithUnsignedLongLong:"
+text vq_div "divide"
+text vq_eq "equals"
+text vq_add "+"
+text vq_sub "−"
+text vq_mul "×"
+text vq_over "÷"
+text vq_busy "Another droid is using Calculator. Wait for that result before starting a new calculation."
+text vq_reason "I checked each Calculator key against the display, then compared the result with the local Omega calculation."
+text vq_used "Calculator already contains an expression. I left it alone. Clear it and ask again."
+text vq_change "The display or window changed. I stopped the remaining keys."
+text vq_prompt "Please use two whole numbers up to 999 and one operation."
+text vq_result "Calculator shows "
+text vq_check "Checking Calculator"
+fn vq_retain idx ulong val ulong to void
+old = get vq idx
+put vq idx keep val
+drop_obj old
+end
+fn vq_active b ulong to bool
+ret eq get vq 0 add b 1
+end
+fn vq_clear to void
+for i ulong 7
+vq_retain add i 6 0
+end
+for i ulong 32
+put vq i 0
+end
+for i ulong 12
+put vq_keys i 0
+end
+end
+fn vq_stop b ulong to void
+if vq_active b
+vq_clear
+end
+end
+fn vq_launched app ulong to void
+vq_retain 6 app
+vq_retain 11 vd_front
+put vq 1 1
+put vq 2 add clockms 170
+end
+fn vq_begin b ulong d view ulong 8 obj ulong app ulong spoken bool to void
+plan = new ulong 12 0
+if not dc_sequence d plan
+say_ui ns av_label ns vq_prompt
+ret
+end
+if and spoken and eq get d 6 0 eq get vs 10 0
+say_ui ns av_label ns vs_wake
+ret
+end
+if ne get vq 0 0
+say_ui ns av_label ns vq_busy
+ret
+end
+if not vd_ax
+say_ui ns av_grant_title ns vd_grant
+ret
+end
+vd_discard b
+for i ulong 12
+put vq_keys i get plan i
+end
+put vq 0 add b 1
+put vq 3 add clockms 14000
+put vq 4 get av 23
+if spoken
+put vq 5 1
+end
+vq_retain 10 obj
+if ns_same send0 app obs_id ns vd_calc
+vq_launched app
+end
+say_ui ns vq_check obj
+end
+fn vq_name keyid ulong to ulong
+if lt keyid 10
+ret send2 ns va_digits mx_slice keyid 1
+end
+if eq keyid 10
+ret ns va_add
+end
+if eq keyid 11
+ret ns va_subtract
+end
+if eq keyid 12
+ret ns va_multiply
+end
+if eq keyid 13
+ret ns vq_div
+end
+ret ns vq_eq
+end
+fn vq_symbol keyid ulong to ulong
+if eq keyid 10
+ret ns vq_add
+end
+if eq keyid 11
+ret ns vq_sub
+end
+if eq keyid 12
+ret ns vq_mul
+end
+if eq keyid 13
+ret ns vq_over
+end
+ret vq_name keyid
+end
+fn vq_current b ulong to bool
+if not and vq_active b eq get av 23 get vq 4
+ret false
+end
+if or not vd_ax ge clockms get vq 3
+ret false
+end
+if ne get vq 1 0
+if ne send0 vd_front ax_runid send0 get vq 11 ax_runid
+ret false
+end
+if ne and send0 get vq 6 ax_closed 1 0
+ret false
+end
+end
+ret true
+end
+fn vq_prepare b ulong to bool
+if not vq_current b
+ret false
+end
+if not ns_same vd_get b 12 ns vd_calc
+ret false
+end
+i = get vq 1
+before = vd_get b 8
+if eq i 1
+if not ns_same before ns vb_0
+ret false
+end
+vq_retain 7 vd_get b 3
+vq_retain 12 vd_get b 10
+else
+if or not ax_same get vq 7 vd_get b 3 not ns_same get vq 8 before
+ret false
+end
+end
+keyid = get vq_keys i
+next = vq_symbol keyid
+if eq keyid 14
+next = send0 send1 cls am_number vq_num get vq_keys 10 sl_body
+else
+if ne i 1
+next = am_concat before next
+end
+end
+vq_retain 9 next
+ret true
+end
+fn vq_advance b ulong s ulong to void
+if eq get vq 1 get vq_keys 0
+vd_narrate b ns vq_reason
+vd_set b 26 get vq 5
+vd_say b vd_name b am_concat ns vq_result s true
+vq_clear
+else
+vq_retain 8 s
+put vq 1 add get vq 1 1
+put vq 2 add clockms 120
+end
+vd_discard b
+end
+fn vq_tick to void
+d = new ulong 8 0
+if or ne get cfg 7 0 ne get voicejobs 0 0
+ret
+end
+if eq get vq 0 0
+ret
+end
+b = sub get vq 0 1
+if or ne vd_get b 0 0 lt clockms get vq 2
+ret
+end
+if not vq_current b
+vq_clear
+if vd_current b
+say_ui ns av_label ns vq_change
+end
+ret
+end
+put d 7 1
+if eq get vq 1 0
+va_command b IX_OPEN d get vq 10 0 false
+else
+va_command b IX_PRESS d get vq 10 get vq 6 false
+end
+end

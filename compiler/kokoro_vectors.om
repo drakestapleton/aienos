@@ -1,0 +1,1784 @@
+om2 release
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Copyright 2024-2026 M. Drake Stapleton and Contributors
+note Derived from omega-droids cockpit/voice/kokoro_neon_emit.om. The AienOS host has
+note six shared scratch planes with a 4096-float lane per worker. Preserve the upper
+note half of the packed offset separately from the four-bit weight slab selector.
+note Accept only the host geometry and all four distinct tagged kernels, no worker mode.
+global g_in uchar 4194304
+global g_in_len ulong 1
+global g_out uchar 4194304
+global g_out_len ulong 1
+
+note Opcode metadata table (from seed/ng/src/ir.om i_rows)
+global g_rok uchar 256
+global g_rtk uchar 256
+global g_rim uchar 256
+global g_rfx uchar 256
+global g_rvr uchar 256
+global g_rty uchar 256
+
+note Parsed type table (up to 4096 types, wire ids 32..)
+global g_tk uchar 4096
+global g_t1 uint 4096
+global g_t2 uint 4096
+global g_t3 uint 4096
+global g_tsize ulong 4096
+global g_ntypes ulong 1
+global g_ver ulong 1
+
+note Discovered types & global wire ids for splicing / worker emit
+note g_cfg indices:
+note  0: t_vec4 (vec f32 4)
+note  1: t_arr_w, 2: t_ref_w, 3: w_found_count, 4: len_w (16777216)
+note  5: t_arr_a, 6: t_ref_a, 7: g_id_a, 8: len_a (16777200 or 4194304)
+note  9: t_arr_lx, 10: t_ref_lx, 11: len_lx (3328)
+note 12: lx_found_count, 13: t_arr_cmd, 14: t_ref_cmd, 15: g_id_cmd
+global g_cfg ulong 32
+global g_w_gid ulong 8
+global g_lx_gid ulong 8
+
+note Current IR emitter state
+note g_em: 0=vnext, 1=cur_blk_nops_pos, 2=cur_blk_nops, 3=fn_nb_pos, 4=fn_nb
+global g_em ulong 8
+note Scratch registers for multi-row / accumulator wire IDs
+global g_acc ulong 32
+global g_rx ulong 16
+global g_tmp ulong 32
+
+text s_rows "1 0 1 0 0 1\n2 0 0 3 0 1\n10 0 0 2 0 1\n11 0 0 2 0 1\n12 0 0 2 0 1\n13 0 0 2 0 1\n14 0 0 2 0 1\n15 0 0 1 0 1\n16 0 0 2 0 1\n17 0 0 2 0 1\n18 0 0 2 0 1\n19 0 0 1 0 1\n20 0 0 2 0 1\n21 0 0 2 0 1\n22 0 0 2 0 1\n23 0 0 2 0 1\n24 0 0 2 0 1\n25 0 0 2 0 1\n26 0 0 1 0 1\n27 0 0 1 0 1\n28 0 1 1 0 1\n30 0 0 2 0 1\n31 0 0 2 0 1\n32 0 0 2 0 1\n33 0 0 2 0 1\n34 0 0 2 0 1\n35 0 0 2 0 1\n36 0 1 1 0 1\n37 0 0 1 0 1\n40 0 1 0 0 1\n41 0 0 0 0 1\n42 2 0 2 0 1\n43 1 0 3 0 0\n44 1 0 0 0 0\n45 0 1 2 0 1\n46 0 0 3 0 1\n47 1 1 3 0 1\n48 1 1 4 0 1\n50 1 0 0 0 1\n51 1 0 2 0 0\n52 0 1 0 0 1\n53 0 0 1 0 1\n54 2 0 3 0 1\n55 2 1 1 0 1\n56 1 1 2 0 0\n57 0 1 1 0 1\n58 2 0 2 0 1\n59 1 0 3 0 0\n60 3 0 1 1 0\n61 3 0 3 0 0\n62 3 0 0 0 0\n63 3 0 1 0 0\n64 1 0 1 1 2\n65 3 1 0 0 0\n66 3 0 1 0 0\n67 1 0 4 1 0\n70 1 1 2 0 0\n71 1 1 2 0 0\n72 1 1 2 0 0\n73 1 1 1 0 0\n74 1 1 1 0 0\n75 1 1 2 0 0\n76 1 1 2 0 0\n77 1 1 1 0 0\n78 1 1 1 0 3\n79 1 1 3 0 0\n80 1 1 3 0 0\n81 1 1 2 0 0\n82 1 1 1 0 0\n90 0 1 1 0 0\n91 0 1 3 0 0\n92 0 1 3 0 0\n93 0 1 3 0 0\n100 0 0 1 0 1\n101 0 1 1 0 1\n102 0 1 2 0 1\n103 0 1 1 0 1\n104 2 1 4 0 1\n105 1 1 5 0 0\n106 0 1 3 0 1\n110 1 1 0 1 2\n111 1 1 1 0 1\n112 2 1 0 0 1\n113 2 1 1 0 1\n114 1 1 2 0 0\n115 1 1 3 0 1\n116 1 1 3 0 1\n"
+text s_magic "OSC1IR"
+text s_tag1 "omega.ng.ir.v1"
+
+text s_err_in "kokoro-neon-emit: invalid OSC1IR input\n"
+text s_err_gl "kokoro-neon-emit: missing required globals (g_w/g_act/g_lx0..7)\n"
+
+note ---- Output buffer writers ----
+
+fn out_u8 v ulong to void
+  p = get g_out_len 0
+  if lt p ulong 4194300
+    put g_out p uchar and v ulong 255
+    put g_out_len 0 add p ulong 1
+  end
+end
+
+fn out_u32 v ulong to void
+  out_u8 v
+  out_u8 shr v ulong 8
+  out_u8 shr v ulong 16
+  out_u8 shr v ulong 24
+end
+
+fn out_u64 v ulong to void
+  out_u32 v
+  out_u32 shr v ulong 32
+end
+
+fn patch_u32 pos ulong v ulong to void
+  put g_out pos uchar and v ulong 255
+  put g_out add pos ulong 1 uchar and shr v ulong 8 ulong 255
+  put g_out add pos ulong 2 uchar and shr v ulong 16 ulong 255
+  put g_out add pos ulong 3 uchar and shr v ulong 24 ulong 255
+end
+
+fn out_copy_in s ulong n ulong to void
+  i = ulong 0
+  while lt i n bound 4194304
+    out_u8 ulong get g_in add s i
+    i = add i ulong 1
+  end
+end
+
+note ---- Input buffer readers ----
+
+fn in_u8 p ulong to ulong
+  ret ulong get g_in p
+end
+
+fn in_u32 p ulong to ulong
+  b0 = ulong get g_in p
+  b1 = shl ulong get g_in add p ulong 1 ulong 8
+  b2 = shl ulong get g_in add p ulong 2 ulong 16
+  b3 = shl ulong get g_in add p ulong 3 ulong 24
+  ret or or b0 b1 or b2 b3
+end
+
+fn in_u64 p ulong to ulong
+  lo = in_u32 p
+  hi = in_u32 add p ulong 4
+  ret or lo shl hi ulong 32
+end
+
+note ---- Init opcode metadata table ----
+
+fn parse_dec pos ulong to ulong
+  v = ulong 0
+  i = pos
+  ln = len s_rows
+  while lt i ln bound 16
+    c = get s_rows i
+    if or lt c uchar 48 gt c uchar 57
+      break
+    end
+    v = add mul v ulong 10 ulong sub c uchar 48
+    i = add i ulong 1
+  end
+  ret v
+end
+
+fn next_tok pos ulong to ulong
+  i = pos
+  ln = len s_rows
+  while lt i ln bound 16
+    c = get s_rows i
+    if or lt c uchar 48 gt c uchar 57
+      break
+    end
+    i = add i ulong 1
+  end
+  while lt i ln bound 16
+    c = get s_rows i
+    if and ne c uchar 32 ne c uchar 10
+      break
+    end
+    i = add i ulong 1
+  end
+  ret i
+end
+
+fn init_rows to void
+  ln = len s_rows
+  p = ulong 0
+  while lt p ln bound 256
+    op = parse_dec p
+    p = next_tok p
+    tk = parse_dec p
+    p = next_tok p
+    im = parse_dec p
+    p = next_tok p
+    fx = parse_dec p
+    p = next_tok p
+    vr = parse_dec p
+    p = next_tok p
+    ty = parse_dec p
+    p = next_tok p
+    put g_rok op uchar 1
+    put g_rtk op uchar tk
+    put g_rim op uchar im
+    put g_rfx op uchar fx
+    put g_rvr op uchar vr
+    put g_rty op uchar ty
+  end
+end
+
+fn op_htok op ulong to ulong
+  tk = ulong get g_rtk op
+  if or eq tk ulong 1 eq tk ulong 2
+    ret ulong 1
+  end
+  if and eq tk ulong 3 ne op ulong 60
+    ret ulong 1
+  end
+  ret ulong 0
+end
+
+fn scalar_sz ty ulong to ulong
+  if or eq ty ulong 1 or eq ty ulong 2 or eq ty ulong 6 or eq ty ulong 18 eq ty ulong 19
+    ret ulong 1
+  end
+  if or eq ty ulong 3 or eq ty ulong 7 or eq ty ulong 16 eq ty ulong 17
+    ret ulong 2
+  end
+  if or eq ty ulong 4 or eq ty ulong 8 eq ty ulong 13
+    ret ulong 4
+  end
+  if or eq ty ulong 5 or eq ty ulong 9 eq ty ulong 14
+    ret ulong 8
+  end
+  ret ulong 0
+end
+
+fn type_sz ty ulong to ulong
+  if lt ty ulong 32
+    ret scalar_sz ty
+  end
+  idx = sub ty ulong 32
+  if ge idx ulong 4096
+    ret ulong 0
+  end
+  ret get g_tsize idx
+end
+
+note ---- IR Builder Primitives (emit directly into g_out) ----
+
+fn em_reset_fn np ulong to void
+  put g_em 0 add np ulong 1
+  put g_em 4 ulong 0
+end
+
+fn em_blk_begin bnp ulong to void
+  put g_em 4 add get g_em 4 ulong 1
+  out_u32 bnp
+end
+
+fn em_blk_param ty ulong to ulong
+  out_u32 ty
+  v = get g_em 0
+  put g_em 0 add v ulong 1
+  ret v
+end
+
+fn em_blk_ops_start to void
+  put g_em 1 get g_out_len 0
+  put g_em 2 ulong 0
+  out_u32 ulong 0
+end
+
+fn em_blk_end to void
+  patch_u32 get g_em 1 get g_em 2
+end
+
+fn em_bump_op to void
+  put g_em 2 add get g_em 2 ulong 1
+end
+
+fn em_new_v to ulong
+  v = get g_em 0
+  put g_em 0 add v ulong 1
+  ret v
+end
+
+fn em_const ty ulong imm ulong to ulong
+  em_bump_op
+  out_u8 ulong 1
+  out_u32 ty
+  out_u64 imm
+  ret em_new_v
+end
+
+fn em_gaddr ty ulong gid ulong to ulong
+  em_bump_op
+  out_u8 ulong 52
+  out_u32 ty
+  out_u64 gid
+  ret em_new_v
+end
+
+fn em_un op ulong ty ulong a ulong to ulong
+  em_bump_op
+  out_u8 op
+  out_u32 ty
+  out_u32 a
+  ret em_new_v
+end
+
+fn em_bin op ulong ty ulong a ulong b ulong to ulong
+  em_bump_op
+  out_u8 op
+  out_u32 ty
+  out_u32 a
+  out_u32 b
+  ret em_new_v
+end
+
+fn em_fma ty ulong a ulong b ulong c ulong to ulong
+  em_bump_op
+  out_u8 ulong 46
+  out_u32 ty
+  out_u32 a
+  out_u32 b
+  out_u32 c
+  ret em_new_v
+end
+
+fn em_chkbnd tok ulong r ulong idx ulong cnt ulong to ulong
+  em_bump_op
+  out_u8 ulong 79
+  out_u32 ulong 0
+  out_u64 ulong 3
+  out_u32 tok
+  out_u32 r
+  out_u32 idx
+  out_u32 cnt
+  ret em_new_v
+end
+
+fn em_load ty ulong tok ulong r ulong idx ulong to ulong
+  em_bump_op
+  out_u8 ulong 42
+  out_u32 ty
+  out_u32 tok
+  out_u32 r
+  out_u32 idx
+  ret em_new_v
+end
+
+fn em_store tok ulong r ulong idx ulong val ulong to ulong
+  em_bump_op
+  out_u8 ulong 43
+  out_u32 ulong 0
+  out_u32 tok
+  out_u32 r
+  out_u32 idx
+  out_u32 val
+  ret em_new_v
+end
+
+fn em_vload ty ulong tok ulong r ulong idx ulong to ulong
+  em_bump_op
+  out_u8 ulong 58
+  out_u32 ty
+  out_u32 tok
+  out_u32 r
+  out_u32 idx
+  ret em_new_v
+end
+
+fn em_vstore tok ulong r ulong idx ulong val ulong to ulong
+  em_bump_op
+  out_u8 ulong 59
+  out_u32 ulong 0
+  out_u32 tok
+  out_u32 r
+  out_u32 idx
+  out_u32 val
+  ret em_new_v
+end
+
+fn em_vsplat ty ulong s ulong to ulong
+  em_bump_op
+  out_u8 ulong 100
+  out_u32 ty
+  out_u32 s
+  ret em_new_v
+end
+
+fn em_cbr tok ulong cond ulong tb ulong fb ulong to void
+  em_bump_op
+  out_u8 ulong 61
+  out_u32 ulong 0
+  out_u32 tok
+  out_u32 cond
+  out_u32 tb
+  out_u32 fb
+end
+
+fn em_br1 blk ulong tok ulong to void
+  em_bump_op
+  out_u8 ulong 60
+  out_u32 ulong 0
+  out_u32 ulong 1
+  out_u32 blk
+  out_u32 tok
+end
+
+fn em_br3 blk ulong tok ulong a ulong b ulong to void
+  em_bump_op
+  out_u8 ulong 60
+  out_u32 ulong 0
+  out_u32 ulong 3
+  out_u32 blk
+  out_u32 tok
+  out_u32 a
+  out_u32 b
+end
+
+fn em_br4 blk ulong tok ulong a ulong b ulong c ulong to void
+  em_bump_op
+  out_u8 ulong 60
+  out_u32 ulong 0
+  out_u32 ulong 4
+  out_u32 blk
+  out_u32 tok
+  out_u32 a
+  out_u32 b
+  out_u32 c
+end
+
+fn em_br5 blk ulong tok ulong a ulong b ulong c ulong d ulong to void
+  em_bump_op
+  out_u8 ulong 60
+  out_u32 ulong 0
+  out_u32 ulong 5
+  out_u32 blk
+  out_u32 tok
+  out_u32 a
+  out_u32 b
+  out_u32 c
+  out_u32 d
+end
+
+fn em_ret tok ulong to void
+  em_bump_op
+  out_u8 ulong 62
+  out_u32 ulong 0
+  out_u32 tok
+end
+
+fn em_retv tok ulong val ulong to void
+  em_bump_op
+  out_u8 ulong 63
+  out_u32 ulong 0
+  out_u32 tok
+  out_u32 val
+end
+
+fn em_trap tok ulong code ulong to void
+  em_bump_op
+  out_u8 ulong 65
+  out_u32 ulong 0
+  out_u64 code
+  out_u32 tok
+end
+
+fn em_vstore_pair tok ulong ra ulong ybase ulong c ulong a0 ulong a1 ulong to ulong
+  c4 = get g_tmp 12
+  y0 = em_bin ulong 10 ulong 5 ybase c
+  y1 = em_bin ulong 10 ulong 5 y0 c4
+  t1 = em_chkbnd tok ra y0 c4
+  t2 = em_vstore t1 ra y0 a0
+  t3 = em_chkbnd t2 ra y1 c4
+  ret em_vstore t3 ra y1 a1
+end
+
+note ---- Kernel 1: k_neon_gemm_8x8(w_off, b_off, y_off, K, oc, ys_nr) -> void ----
+note Parameters: %1=w_off, %2=b_off, %3=y_off, %4=K, %5=oc, %6=ys_nr ((y_stride<<4)|n_rows)
+note Uses 128-bit NEON vec f32 4 (16 accumulators: 8 rows x 8 out channels = 128 FLOPs/k-iter!)
+note Constant-bound guards unlock @ng opt BCE on all 10 inner-loop loads!
+note  0: entry
+note  1: outer c loop header (tok, c, w_cb)
+note  2: load 8 biases -> br ^3
+note  3: inner k loop header (tok, k, wi, a00..a71)
+note  4: guard k < llx -> ^5 else ^19(trap)
+note  5: guard wi < lw-3 -> ^6 else ^19(trap)
+note  6: guard wi+4 < lw-3 -> ^7 else ^19(trap)
+note  7: HOT 8x8 NEON FMLA BODY -> br ^3
+note  8: store row 0, cbr (nrows == 8) ^9 ^10
+note  9: fast store rows 1..7 -> br ^17
+note 10: tail cbr (nrows > 1) ^11 ^17
+note 11: store row 1, cbr (nrows > 2) ^12 ^17
+note 12: store row 2, cbr (nrows > 3) ^13 ^17
+note 13: store row 3, cbr (nrows > 4) ^14 ^17
+note 14: store row 4, cbr (nrows > 5) ^15 ^17
+note 15: store row 5, cbr (nrows > 6) ^16 ^17
+note 16: store row 6 -> br ^17
+note 17: outer c latch (c += 8, w_cb += K*8) -> br ^1
+note 18: return void
+note 19: trap 3
+
+fn em_slab_dispatch_end vslab ulong b_merge ulong b_s0 ulong to void
+  trw = get g_cfg 2
+  nw = get g_cfg 3
+  if le nw ulong 1
+    rw0 = em_gaddr trw get g_w_gid 0
+    em_br2 b_merge ulong 0 rw0
+    em_blk_end
+    ret
+  end
+  for s ulong 5
+    tk = ulong 0
+    if gt s ulong 0
+      em_blk_begin ulong 1
+      tk = em_blk_param ulong 20
+      em_blk_ops_start
+    end
+    cv = em_const ulong 5 s
+    eqv = em_bin ulong 30 ulong 1 vslab cv
+    em_cbr tk eqv add b_s0 mul s ulong 2 add b_s0 add mul s ulong 2 ulong 1
+    em_blk_end
+    em_blk_begin ulong 1
+    ts = em_blk_param ulong 20
+    em_blk_ops_start
+    rw = em_gaddr trw get g_w_gid s
+    em_br2 b_merge ts rw
+    em_blk_end
+  end
+  em_blk_begin ulong 1
+  ts5 = em_blk_param ulong 20
+  em_blk_ops_start
+  rw5 = em_gaddr trw get g_w_gid 5
+  em_br2 b_merge ts5 rw5
+  em_blk_end
+end
+
+note Cleanly numbered zero-spill 4x8 NEON GEMM microkernel (k-unrolled x4 + k%4 tail!):
+note Parameters: %1=(slab<<28)|w_off, %2=b_off, %3=y_off, %4=K, %5=oc, %6=(y_stride<<4)|n_rows (n_rows 1..4)
+note Uses ONLY 8 accumulators (4 rows x 8 out-ch) -> 19 V regs <= 29 -> ZERO stack spills!
+note Unrolled x4 in k: 32 FMLA.4S = 256 FLOPs per loop iter, 3/4 steps have Vd==Vc (ZERO ORR copy)!
+note Blocks:
+note  0: entry (gaddr, consts, K4 = K & ~3)
+note  1: outer c loop header (tok, c, w_cb)
+note  2: load 8 biases -> br ^3
+note  3: inner k4 loop header (tok, k, wi, a00..a31) [k < K4]
+note  4: BCE guard k+3 < llx -> ^5 else ^17(trap)
+note  5: BCE guard wi+28 < lw-3 -> ^6 else ^17(trap)
+note  6: HOT 4x8 x4-UNROLLED NEON FMLA BODY (32 FMLA.4S = 256 FLOPs!) -> br ^3
+note  7: bridge cbr false -> ^8(k1 tail header)
+note  8: inner k1 tail header (tok, k, wi, a00..a31) [k < K]
+note  9: guard k < llx -> ^10 else ^17
+note 10: guard wi+4 < lw-3 -> ^11 else ^17
+note 11: k1 tail FMLA body -> br ^8
+note 12: store row 0, cbr (nrows == 4) ^13 ^14
+note 13: fast store rows 1..3 -> ^16
+note 14: tail store nrows 2..3 (cbr nrows > 1 -> ^18 else ^16)
+note 15: return void
+note 16: outer c latch (c += 8, w_cb += K*8) -> br ^1
+note 17: trap 3
+note 18: store row 1, cbr (nrows > 2) ^19 ^16
+note 19: store row 2 -> br ^16
+
+fn em_gemm_4x8_step tk_in ulong vk_v ulong vwi_a ulong vwi_b ulong is_first bool to ulong
+  tv4 = get g_cfg 0
+  rw = get g_tmp 19
+  c1 = get g_tmp 11
+  c4 = get g_tmp 12
+  tk = em_chkbnd tk_in rw vwi_a c4
+  w0 = em_vload tv4 tk rw vwi_a
+  tk = em_chkbnd tk rw vwi_b c4
+  w1 = em_vload tv4 tk rw vwi_b
+  src_off = ulong 16
+  if is_first
+    src_off = ulong 0
+  end
+  lane = em_bin 10 5 vk_v get g_tmp 30
+  for r ulong 6
+    tk = em_chkbnd tk get g_rx r lane c1
+    sx = em_load ulong 13 tk get g_rx r lane
+    vx = em_vsplat tv4 sx
+    n0 = em_fma tv4 vx w0 get g_acc add src_off mul r ulong 2
+    n1 = em_fma tv4 vx w1 get g_acc add src_off add mul r ulong 2 ulong 1
+    put g_acc add ulong 16 mul r ulong 2 n0
+    put g_acc add ulong 17 mul r ulong 2 n1
+  end
+  ret tk
+end
+
+note Zero-GP-spill, zero-V-spill 4x8 NEON GEMM microkernel (k-unrolled x4 step-by-step):
+note Live GP regs in k-loop: rw, rx0..rx3 (5), vk, vwi, vk4, c1, c4, c8, ckmax, cwlim (8) + 2 temps = 15 <= 24!
+note Blocks relative to bo (= 1 if nw<=1 else 11):
+note  bo+0: merge(tok, rw) -> br bo+1
+note  bo+1: outer c header (tok, c, w_cb) -> cbr bo+2 else bo+27(ret)
+note  bo+2: load 8 biases -> br bo+3
+note  bo+3: inner k4 header (tok, k, wi, a00..a31) -> cbr bo+4 else bo+16(bridge)
+note  bo+4..bo+15: 4 sequential step groups (each: guard k < llx -> guard wi < lw-3 -> guard wi+4 < lw-3 -> 4x8 FMLA step -> advance k+=1, wi+=8!)
+note        Wait: 3 guard blocks per step x 4 steps = 12 blocks (bo+4..bo+15), ZERO overlapping live indices!
+note  bo+16: bridge k4 false -> br bo+17(k1 tail header)
+note  bo+17: k1 tail header -> cbr bo+18 else bo+21(store)
+note  bo+18: tail guard k < llx -> bo+19 else bo+20(trap)
+note  bo+19: tail k1 step -> br bo+17
+note  bo+20: trap 3
+note  bo+21: store row 0, decode ystr/nrows here (outside k-loop!) -> cbr bo+22 else bo+23
+note  bo+22: fast store rows 1..3 -> br bo+26
+note  bo+23: tail cbr nrows > 1 -> bo+24 else bo+26
+note  bo+24: store row 1, cbr nrows > 2 -> bo+25 else bo+26
+note  bo+25: store row 2 -> br bo+26
+note  bo+26: outer c latch -> br bo+1
+note  bo+27: return void
+
+fn em_gemm_hdr to void
+  tv4 = get g_cfg 0
+  trw = get g_cfg 2
+  lw = get g_cfg 4
+  tra = get g_cfg 6
+  ga = get g_cfg 7
+  trlx = get g_cfg 10
+  llx = get g_cfg 11
+  nw = get g_cfg 3
+  b_off = ulong 1
+  if gt nw ulong 1
+    b_off = ulong 11
+  end
+  put g_tmp 28 b_off
+
+  note Block 0 (entry)
+  em_blk_begin ulong 0
+  em_blk_ops_start
+  c28 = em_const ulong 5 ulong 28
+  cm28 = em_const ulong 5 ulong 268435455
+  vslab = em_bin 16 5 em_bin 21 5 1 c28 em_const 5 15
+  put g_tmp 30 em_bin 21 5 1 em_const 5 32
+  vwo0 = em_bin ulong 16 ulong 5 ulong 1 cm28
+  put g_tmp 29 vwo0
+  em_slab_dispatch_end vslab b_off ulong 1
+
+  note Block b_off+0 (merge: tok, rw) - keep ONLY loop-essential GP values live!
+  em_blk_begin ulong 2
+  tm = em_blk_param ulong 20
+  rw = em_blk_param trw
+  em_blk_ops_start
+  for r ulong 6
+    put g_rx r em_gaddr trlx get g_lx_gid r
+  end
+  c0 = em_const ulong 5 ulong 0
+  c1 = em_const ulong 5 ulong 1
+  c4 = em_const ulong 5 ulong 4
+  c8 = em_const ulong 5 ulong 8
+  cm8 = em_const ulong 5 ulong 18446744073709551608
+  ckmax = em_const ulong 5 llx
+  cwlim = em_const ulong 5 sub lw ulong 3
+  vk8 = em_bin ulong 16 ulong 5 ulong 4 cm8
+  put g_tmp 10 c0
+  put g_tmp 11 c1
+  put g_tmp 12 c4
+  put g_tmp 13 c8
+  put g_tmp 14 ckmax
+  put g_tmp 15 cwlim
+  put g_tmp 19 rw
+  put g_tmp 24 vk8
+  em_br3 add b_off ulong 1 tm c0 get g_tmp 29
+  em_blk_end
+
+  note Block b_off+1 (outer c loop header)
+  em_blk_begin ulong 3
+  t1 = em_blk_param ulong 20
+  vc = em_blk_param ulong 5
+  vwcb = em_blk_param ulong 5
+  put g_tmp 1 vc
+  put g_tmp 2 vwcb
+  em_blk_ops_start
+  cc = em_bin ulong 32 ulong 1 vc ulong 5
+  em_cbr t1 cc add b_off ulong 2 add b_off ulong 49
+  em_blk_end
+
+  note Block b_off+2 (load 8 bias floats -> br b_off+3)
+  em_blk_begin ulong 1
+  t2 = em_blk_param ulong 20
+  em_blk_ops_start
+  b0i = em_bin ulong 10 ulong 5 ulong 2 vc
+  b1i = em_bin ulong 10 ulong 5 b0i get g_tmp 12
+  t2a = em_chkbnd t2 get g_tmp 19 b0i get g_tmp 12
+  bv0 = em_vload tv4 t2a get g_tmp 19 b0i
+  t2b = em_chkbnd t2a get g_tmp 19 b1i get g_tmp 12
+  bv1 = em_vload tv4 t2b get g_tmp 19 b1i
+  em_bump_op
+  out_u8 ulong 60
+  out_u32 ulong 0
+  out_u32 ulong 15
+  out_u32 add b_off ulong 3
+  out_u32 t2b
+  out_u32 get g_tmp 10
+  out_u32 vwcb
+  for r ulong 6
+    out_u32 bv0
+    out_u32 bv1
+  end
+  em_blk_end
+end
+
+fn em_guard_blk idx_v ulong lim_v ulong next_b ulong trap_b ulong to void
+  em_blk_begin ulong 1
+  tg = em_blk_param ulong 20
+  em_blk_ops_start
+  ok = em_bin ulong 32 ulong 1 idx_v lim_v
+  em_cbr tg ok next_b trap_b
+  em_blk_end
+end
+
+fn em_step_4blk b_base ulong trap_b ulong next_hdr ulong is_first bool is_last bool to void
+  vk = get g_tmp 3
+  vwi = get g_tmp 4
+  note b_base+0: guard vk < llx -> b_base+1
+  em_guard_blk vk get g_tmp 14 add b_base ulong 1 trap_b
+  note b_base+1: guard vwi < lw-3 -> b_base+2
+  em_guard_blk vwi get g_tmp 15 add b_base ulong 2 trap_b
+  note b_base+2: wi_b = vwi + 4; guard wi_b < lw-3 -> b_base+3
+  em_blk_begin ulong 1
+  tg2 = em_blk_param ulong 20
+  em_blk_ops_start
+  vwib = em_bin ulong 10 ulong 5 vwi get g_tmp 12
+  okb = em_bin ulong 32 ulong 1 vwib get g_tmp 15
+  em_cbr tg2 okb add b_base ulong 3 trap_b
+  em_blk_end
+  note b_base+3: HOT 4x8 NEON FMLA STEP (ZERO chk.bounds, ZERO GP spills, ZERO V spills!)
+  em_blk_begin ulong 1
+  tb = em_blk_param ulong 20
+  em_blk_ops_start
+  tk = em_gemm_4x8_step tb vk vwi vwib is_first
+  kn = em_bin ulong 10 ulong 5 vk get g_tmp 11
+  win = em_bin ulong 10 ulong 5 vwi get g_tmp 13
+  put g_tmp 3 kn
+  put g_tmp 4 win
+  if is_last
+    em_bump_op
+    out_u8 ulong 60
+    out_u32 ulong 0
+    out_u32 ulong 15
+    out_u32 next_hdr
+    out_u32 tk
+    out_u32 kn
+    out_u32 win
+    for r ulong 12
+      out_u32 get g_acc add ulong 16 r
+    end
+  else
+    em_br1 add b_base ulong 4 tk
+  end
+  em_blk_end
+end
+
+fn em_gemm_kloop to void
+  tv4 = get g_cfg 0
+  bo = get g_tmp 28
+  trap_b = add bo ulong 40
+
+  note Block bo+3 (inner k8 loop header: 15 params = tok, k, wi, a00..a51)
+  em_blk_begin ulong 15
+  t3 = em_blk_param ulong 20
+  vk = em_blk_param ulong 5
+  vwi = em_blk_param ulong 5
+  for r ulong 12
+    put g_acc r em_blk_param tv4
+  end
+  put g_tmp 3 vk
+  put g_tmp 4 vwi
+  em_blk_ops_start
+  ck = em_bin ulong 32 ulong 1 vk get g_tmp 24
+  em_cbr t3 ck add bo ulong 4 add bo ulong 36
+  em_blk_end
+
+  note Blocks bo+4..bo+35: 8 sequential zero-spill guarded 6x8 FMLA steps (96 FMLA.4S = 768 FLOPs/iter!)
+  em_step_4blk add bo ulong 4 trap_b add bo ulong 3 true false
+  em_step_4blk add bo ulong 8 trap_b add bo ulong 3 false false
+  em_step_4blk add bo ulong 12 trap_b add bo ulong 3 false false
+  em_step_4blk add bo ulong 16 trap_b add bo ulong 3 false false
+  em_step_4blk add bo ulong 20 trap_b add bo ulong 3 false false
+  em_step_4blk add bo ulong 24 trap_b add bo ulong 3 false false
+  em_step_4blk add bo ulong 28 trap_b add bo ulong 3 false false
+  em_step_4blk add bo ulong 32 trap_b add bo ulong 3 false true
+
+  note Block bo+36 (bridge to k1 tail header bo+37)
+  em_blk_begin ulong 1
+  t36b = em_blk_param ulong 20
+  em_blk_ops_start
+  em_bump_op
+  out_u8 ulong 60
+  out_u32 ulong 0
+  out_u32 ulong 15
+  out_u32 add bo ulong 37
+  out_u32 t36b
+  out_u32 vk
+  out_u32 vwi
+  for r ulong 12
+    out_u32 get g_acc r
+  end
+  em_blk_end
+end
+
+fn em_gemm_tail_store to void
+  tv4 = get g_cfg 0
+  tra = get g_cfg 6
+  ga = get g_cfg 7
+  vc = get g_tmp 1
+  vwcb = get g_tmp 2
+  bo = get g_tmp 28
+  trap_b = add bo ulong 40
+
+  note Block bo+37 (k1 tail loop header)
+  em_blk_begin ulong 15
+  t37h = em_blk_param ulong 20
+  tkk = em_blk_param ulong 5
+  twi = em_blk_param ulong 5
+  for r ulong 12
+    put g_acc r em_blk_param tv4
+  end
+  em_blk_ops_start
+  ctk = em_bin ulong 32 ulong 1 tkk ulong 4
+  em_cbr t37h ctk add bo ulong 38 add bo ulong 41
+  em_blk_end
+
+  em_guard_blk tkk get g_tmp 14 add bo ulong 39 trap_b
+
+  note Block bo+39 (tail k1 FMLA step)
+  em_blk_begin ulong 1
+  t39h = em_blk_param ulong 20
+  em_blk_ops_start
+  twib = em_bin ulong 10 ulong 5 twi get g_tmp 12
+  tk = em_gemm_4x8_step t39h tkk twi twib true
+  tkn = em_bin ulong 10 ulong 5 tkk get g_tmp 11
+  twin = em_bin ulong 10 ulong 5 twi get g_tmp 13
+  em_bump_op
+  out_u8 ulong 60
+  out_u32 ulong 0
+  out_u32 ulong 15
+  out_u32 add bo ulong 37
+  out_u32 tk
+  out_u32 tkn
+  out_u32 twin
+  for r ulong 12
+    out_u32 get g_acc add ulong 16 r
+  end
+  em_blk_end
+
+  note Block bo+40 (trap 3)
+  em_blk_begin ulong 1
+  t40t = em_blk_param ulong 20
+  em_blk_ops_start
+  em_trap t40t ulong 3
+  em_blk_end
+
+  note Block bo+41 (store row 0, decode ra/ystr/nrows HERE outside k-loop!)
+  em_blk_begin ulong 1
+  t41s0 = em_blk_param ulong 20
+  em_blk_ops_start
+  ra = em_gaddr tra ga
+  c15 = em_const ulong 5 ulong 15
+  c6 = em_const ulong 5 ulong 6
+  ystr = em_bin ulong 21 ulong 5 ulong 6 get g_tmp 12
+  nrows = em_bin ulong 16 ulong 5 ulong 6 c15
+  put g_tmp 16 ystr
+  put g_tmp 17 nrows
+  put g_tmp 20 ra
+  t41s = em_vstore_pair t41s0 ra ulong 3 vc get g_acc 0 get g_acc 1
+  is6 = em_bin ulong 30 ulong 1 nrows c6
+  em_cbr t41s is6 add bo ulong 42 add bo ulong 43
+  em_blk_end
+
+  note Block bo+42 (fast store rows 1..5)
+  em_blk_begin ulong 1
+  t42s0 = em_blk_param ulong 20
+  em_blk_ops_start
+  yb = ulong 3
+  tk = t42s0
+  for r ulong 5
+    yb = em_bin ulong 10 ulong 5 yb get g_tmp 16
+    tk = em_vstore_pair tk get g_tmp 20 yb vc get g_acc mul add r ulong 1 ulong 2 get g_acc add mul add r ulong 1 ulong 2 ulong 1
+  end
+  em_br1 add bo ulong 48 tk
+  em_blk_end
+
+  note Block bo+43 (tail check nrows > 1)
+  em_blk_begin ulong 1
+  t43 = em_blk_param ulong 20
+  em_blk_ops_start
+  g1 = em_bin ulong 34 ulong 1 get g_tmp 17 get g_tmp 11
+  em_cbr t43 g1 add bo ulong 44 add bo ulong 48
+  em_blk_end
+
+  note Block bo+44 (store row 1, check nrows > 2)
+  em_blk_begin ulong 1
+  t44 = em_blk_param ulong 20
+  em_blk_ops_start
+  y1b = em_bin ulong 10 ulong 5 ulong 3 get g_tmp 16
+  t44s = em_vstore_pair t44 get g_tmp 20 y1b vc get g_acc 2 get g_acc 3
+  c2 = em_const ulong 5 ulong 2
+  g2 = em_bin ulong 34 ulong 1 get g_tmp 17 c2
+  em_cbr t44s g2 add bo ulong 45 add bo ulong 48
+  em_blk_end
+
+  note Block bo+45 (store row 2, check nrows > 3)
+  em_blk_begin ulong 1
+  t45 = em_blk_param ulong 20
+  em_blk_ops_start
+  y2b = em_bin ulong 10 ulong 5 y1b get g_tmp 16
+  t45s = em_vstore_pair t45 get g_tmp 20 y2b vc get g_acc 4 get g_acc 5
+  c3 = em_const ulong 5 ulong 3
+  g3 = em_bin ulong 34 ulong 1 get g_tmp 17 c3
+  em_cbr t45s g3 add bo ulong 46 add bo ulong 48
+  em_blk_end
+
+  note Block bo+46 (store row 3, check nrows > 4)
+  em_blk_begin ulong 1
+  t46 = em_blk_param ulong 20
+  em_blk_ops_start
+  y3b = em_bin ulong 10 ulong 5 y2b get g_tmp 16
+  t46s = em_vstore_pair t46 get g_tmp 20 y3b vc get g_acc 6 get g_acc 7
+  g4 = em_bin ulong 34 ulong 1 get g_tmp 17 get g_tmp 12
+  em_cbr t46s g4 add bo ulong 47 add bo ulong 48
+  em_blk_end
+
+  note Block bo+47 (store row 4 -> bo+48)
+  em_blk_begin ulong 1
+  t47 = em_blk_param ulong 20
+  em_blk_ops_start
+  y4b = em_bin ulong 10 ulong 5 y3b get g_tmp 16
+  t47s = em_vstore_pair t47 get g_tmp 20 y4b vc get g_acc 8 get g_acc 9
+  em_br1 add bo ulong 48 t47s
+  em_blk_end
+
+  note Block bo+48 (outer c latch)
+  em_blk_begin ulong 1
+  t48 = em_blk_param ulong 20
+  em_blk_ops_start
+  k8 = em_bin ulong 12 ulong 5 ulong 4 get g_tmp 13
+  cn = em_bin ulong 10 ulong 5 vc get g_tmp 13
+  wcbn = em_bin ulong 10 ulong 5 vwcb k8
+  em_br3 add bo ulong 1 t48 cn wcbn
+  em_blk_end
+
+  note Block bo+49 (return void)
+  em_blk_begin ulong 1
+  t49 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_ret t49
+  em_blk_end
+end
+
+fn emit_gemm_8x8_clean to void
+  em_reset_fn ulong 6
+  nb_pos = get g_out_len 0
+  out_u32 ulong 0
+  em_gemm_hdr
+  em_gemm_kloop
+  em_gemm_tail_store
+  patch_u32 nb_pos get g_em 4
+end
+
+note ---- Kernel 2: k_neon_matvec_8(w_off, b_off, y_off, K, oc) -> void ----
+note Parameters: %1=w_off, %2=b_off, %3=y_off, %4=K, %5=oc
+note 1-row (g_lx0) x 8-channel 128-bit NEON FMLA microkernel (for BiLSTM W_hh @ h, etc.)
+
+fn emit_matvec_8_body to void
+  tv4 = get g_cfg 0
+  trw = get g_cfg 2
+  lw = get g_cfg 4
+  tra = get g_cfg 6
+  ga = get g_cfg 7
+  trlx = get g_cfg 10
+  llx = get g_cfg 11
+  nw = get g_cfg 3
+  bo = ulong 1
+  if gt nw ulong 1
+    bo = ulong 11
+  end
+
+  em_reset_fn ulong 5
+  nb_pos = get g_out_len 0
+  out_u32 ulong 0
+
+  note Block 0 (entry)
+  em_blk_begin ulong 0
+  em_blk_ops_start
+  c28 = em_const ulong 5 ulong 28
+  cm28 = em_const ulong 5 ulong 268435455
+  vslab = em_bin 16 5 em_bin 21 5 1 c28 em_const 5 15
+  put g_tmp 30 em_bin 21 5 1 em_const 5 32
+  vwo0 = em_bin ulong 16 ulong 5 ulong 1 cm28
+  em_slab_dispatch_end vslab bo ulong 1
+
+  note Block bo+0 (merge: tok, rw)
+  em_blk_begin ulong 2
+  tm = em_blk_param ulong 20
+  rw = em_blk_param trw
+  em_blk_ops_start
+  ra = em_gaddr tra ga
+  rx0 = em_gaddr trlx get g_lx_gid 0
+  c0 = em_const ulong 5 ulong 0
+  c1 = em_const ulong 5 ulong 1
+  c4 = em_const ulong 5 ulong 4
+  c8 = em_const ulong 5 ulong 8
+  ckmax = em_const ulong 5 llx
+  cwlim = em_const ulong 5 sub lw ulong 3
+  k8 = em_bin ulong 12 ulong 5 ulong 4 c8
+  put g_tmp 12 c4
+  em_br3 add bo ulong 1 tm c0 vwo0
+  em_blk_end
+
+  note Block bo+1 (outer c header)
+  em_blk_begin ulong 3
+  t1 = em_blk_param ulong 20
+  vc = em_blk_param ulong 5
+  vwcb = em_blk_param ulong 5
+  em_blk_ops_start
+  cc = em_bin ulong 32 ulong 1 vc ulong 5
+  em_cbr t1 cc add bo ulong 2 add bo ulong 9
+  em_blk_end
+
+  note Block bo+2 (load bias -> br bo+3)
+  em_blk_begin ulong 1
+  t2 = em_blk_param ulong 20
+  em_blk_ops_start
+  b0i = em_bin ulong 10 ulong 5 ulong 2 vc
+  b1i = em_bin ulong 10 ulong 5 b0i c4
+  t2a = em_chkbnd t2 rw b0i c4
+  bv0 = em_vload tv4 t2a rw b0i
+  t2b = em_chkbnd t2a rw b1i c4
+  bv1 = em_vload tv4 t2b rw b1i
+  em_br5 add bo ulong 3 t2b c0 vwcb bv0 bv1
+  em_blk_end
+
+  note Block bo+3 (inner k header)
+  em_blk_begin ulong 5
+  t3 = em_blk_param ulong 20
+  vk = em_blk_param ulong 5
+  vwi = em_blk_param ulong 5
+  va0 = em_blk_param tv4
+  va1 = em_blk_param tv4
+  em_blk_ops_start
+  ck = em_bin ulong 32 ulong 1 vk ulong 4
+  em_cbr t3 ck add bo ulong 4 add bo ulong 8
+  em_blk_end
+
+  note Block bo+4 (guard k < llx)
+  em_blk_begin ulong 1
+  t4 = em_blk_param ulong 20
+  em_blk_ops_start
+  okk = em_bin ulong 32 ulong 1 vk ckmax
+  em_cbr t4 okk add bo ulong 5 add bo ulong 10
+  em_blk_end
+
+  note Block bo+5 (guard wi < lw-3)
+  em_blk_begin ulong 1
+  t5 = em_blk_param ulong 20
+  em_blk_ops_start
+  okw0 = em_bin ulong 32 ulong 1 vwi cwlim
+  em_cbr t5 okw0 add bo ulong 6 add bo ulong 10
+  em_blk_end
+
+  note Block bo+6 (guard wi+4 < lw-3)
+  em_blk_begin ulong 1
+  t6 = em_blk_param ulong 20
+  em_blk_ops_start
+  vwi1 = em_bin ulong 10 ulong 5 vwi c4
+  okw1 = em_bin ulong 32 ulong 1 vwi1 cwlim
+  em_cbr t6 okw1 add bo ulong 7 add bo ulong 10
+  em_blk_end
+
+  note Block bo+7 (NEON FMLA body)
+  em_blk_begin ulong 1
+  t7 = em_blk_param ulong 20
+  em_blk_ops_start
+  tk = em_chkbnd t7 rw vwi c4
+  w0 = em_vload tv4 tk rw vwi
+  tk = em_chkbnd tk rw vwi1 c4
+  w1 = em_vload tv4 tk rw vwi1
+  lane = em_bin 10 5 vk get g_tmp 30
+  tk = em_chkbnd tk rx0 lane c1
+  sx = em_load ulong 13 tk rx0 lane
+  vx = em_vsplat tv4 sx
+  na0 = em_fma tv4 vx w0 va0
+  na1 = em_fma tv4 vx w1 va1
+  kn = em_bin ulong 10 ulong 5 vk c1
+  win = em_bin ulong 10 ulong 5 vwi c8
+  em_br5 add bo ulong 3 tk kn win na0 na1
+  em_blk_end
+
+  note Block bo+8 (store 8 floats + latch)
+  em_blk_begin ulong 1
+  t8 = em_blk_param ulong 20
+  em_blk_ops_start
+  t8s = em_vstore_pair t8 ra ulong 3 vc va0 va1
+  cn = em_bin ulong 10 ulong 5 vc c8
+  wcbn = em_bin ulong 10 ulong 5 vwcb k8
+  em_br3 add bo ulong 1 t8s cn wcbn
+  em_blk_end
+
+  note Block bo+9 (ret)
+  em_blk_begin ulong 1
+  t9 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_ret t9
+  em_blk_end
+
+  note Block bo+10 (trap 3)
+  em_blk_begin ulong 1
+  t10 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_trap t10 ulong 3
+  em_blk_end
+
+  patch_u32 nb_pos get g_em 4
+end
+
+note ---- Kernel 3: k_neon_vadd_scale(dst, a, b, n, s_bits) -> void ----
+note Computes g_act[dst+i] = (g_act[a+i] + g_act[b+i]) * bitcast_f32(s_bits) in 128-bit NEON vec f32 4!
+
+fn em_conv ty ulong mode ulong a ulong to ulong
+  em_bump_op
+  out_u8 ulong 36
+  out_u32 ty
+  out_u64 mode
+  out_u32 a
+  ret em_new_v
+end
+
+fn em_br2 blk ulong tok ulong a ulong to void
+  em_bump_op
+  out_u8 ulong 60
+  out_u32 ulong 0
+  out_u32 ulong 2
+  out_u32 blk
+  out_u32 tok
+  out_u32 a
+end
+
+fn emit_vadd_scale_body2 to void
+  tv4 = get g_cfg 0
+  tra = get g_cfg 6
+  ga = get g_cfg 7
+  la = get g_cfg 8
+
+  em_reset_fn ulong 5
+  nb_pos = get g_out_len 0
+  out_u32 ulong 0
+
+  note Block 0 (entry)
+  em_blk_begin ulong 0
+  em_blk_ops_start
+  ra = em_gaddr tra ga
+  c0 = em_const ulong 5 ulong 0
+  c1 = em_const ulong 5 ulong 1
+  c4 = em_const ulong 5 ulong 4
+  calim = em_const ulong 5 sub la ulong 3
+  su32 = em_conv ulong 4 ulong 0 ulong 5
+  sf32 = em_un ulong 37 ulong 13 su32
+  vsc = em_vsplat tv4 sf32
+  m4 = em_const ulong 5 ulong 18446744073709551612
+  n4 = em_bin ulong 16 ulong 5 ulong 4 m4
+  em_br4 ulong 1 ulong 0 c0 ulong 1 ulong 2
+  em_blk_end
+
+  note Block 1 (vec4 loop header: tok, i, di, ai)
+  em_blk_begin ulong 4
+  t1 = em_blk_param ulong 20
+  vi = em_blk_param ulong 5
+  vdi = em_blk_param ulong 5
+  vai = em_blk_param ulong 5
+  em_blk_ops_start
+  ci = em_bin ulong 32 ulong 1 vi n4
+  em_cbr t1 ci ulong 2 ulong 6
+  em_blk_end
+
+  note Block 2 (guard di < la-3)
+  em_blk_begin ulong 1
+  t2 = em_blk_param ulong 20
+  em_blk_ops_start
+  okd = em_bin ulong 32 ulong 1 vdi calim
+  em_cbr t2 okd ulong 3 ulong 10
+  em_blk_end
+
+  note Block 3 (guard ai < la-3)
+  em_blk_begin ulong 1
+  t3 = em_blk_param ulong 20
+  em_blk_ops_start
+  oka = em_bin ulong 32 ulong 1 vai calim
+  em_cbr t3 oka ulong 4 ulong 10
+  em_blk_end
+
+  note Block 4 (guard bi < la-3)
+  em_blk_begin ulong 1
+  t4 = em_blk_param ulong 20
+  em_blk_ops_start
+  vbi = em_bin ulong 10 ulong 5 ulong 3 vi
+  okb = em_bin ulong 32 ulong 1 vbi calim
+  em_cbr t4 okb ulong 5 ulong 10
+  em_blk_end
+
+  note Block 5 (NEON vec4 add + mul + store)
+  em_blk_begin ulong 1
+  t5 = em_blk_param ulong 20
+  em_blk_ops_start
+  tk = em_chkbnd t5 ra vai c4
+  va = em_vload tv4 tk ra vai
+  tk = em_chkbnd tk ra vbi c4
+  vb = em_vload tv4 tk ra vbi
+  vs = em_bin ulong 10 tv4 va vb
+  vp = em_bin ulong 12 tv4 vs vsc
+  tk = em_chkbnd tk ra vdi c4
+  tk = em_vstore tk ra vdi vp
+  inext = em_bin ulong 10 ulong 5 vi c4
+  dnext = em_bin ulong 10 ulong 5 vdi c4
+  anext = em_bin ulong 10 ulong 5 vai c4
+  em_br4 ulong 1 tk inext dnext anext
+  em_blk_end
+
+  note Block 6 (bridge from cbr false -> scalar tail header ^7)
+  em_blk_begin ulong 1
+  t6 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_br2 ulong 7 t6 vi
+  em_blk_end
+
+  note Block 7 (scalar tail header: tok, i)
+  em_blk_begin ulong 2
+  t7 = em_blk_param ulong 20
+  ti = em_blk_param ulong 5
+  em_blk_ops_start
+  cti = em_bin ulong 32 ulong 1 ti ulong 4
+  em_cbr t7 cti ulong 8 ulong 9
+  em_blk_end
+
+  note Block 8 (scalar tail body)
+  em_blk_begin ulong 1
+  t8 = em_blk_param ulong 20
+  em_blk_ops_start
+  da = em_bin ulong 10 ulong 5 ulong 1 ti
+  aa = em_bin ulong 10 ulong 5 ulong 2 ti
+  ba = em_bin ulong 10 ulong 5 ulong 3 ti
+  tk = em_chkbnd t8 ra aa c1
+  sa = em_load ulong 13 tk ra aa
+  tk = em_chkbnd tk ra ba c1
+  sb = em_load ulong 13 tk ra ba
+  sr = em_bin ulong 12 ulong 13 em_bin ulong 10 ulong 13 sa sb sf32
+  tk = em_chkbnd tk ra da c1
+  tk = em_store tk ra da sr
+  tin = em_bin ulong 10 ulong 5 ti c1
+  em_br2 ulong 7 tk tin
+  em_blk_end
+
+  note Block 9 (return)
+  em_blk_begin ulong 1
+  t9 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_ret t9
+  em_blk_end
+
+  note Block 10 (trap 3)
+  em_blk_begin ulong 1
+  t10 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_trap t10 ulong 3
+  em_blk_end
+
+  patch_u32 nb_pos get g_em 4
+end
+
+note ---- Kernel 4: k_neon_gather_lx(dst_r, src_off, dst_off, n) -> void ----
+note Parameters: %1=dst_r (0..5), %2=src_off (4294967295=zero-fill), %3=dst_off, %4=n
+note 128-bit NEON vec f32 4 gather/zero-fill from g_act into g_lx0..g_lx5 with 100% BCE!
+
+fn em_lx_dispatch_end vrow ulong merge_b ulong to void
+  trlx = get g_cfg 10
+  for s ulong 5
+    tk = ulong 0
+    if gt s ulong 0
+      em_blk_begin ulong 1
+      tk = em_blk_param ulong 20
+      em_blk_ops_start
+    end
+    cv = em_const ulong 5 s
+    eqv = em_bin ulong 30 ulong 1 vrow cv
+    em_cbr tk eqv add ulong 1 mul s ulong 2 add ulong 2 mul s ulong 2
+    em_blk_end
+    em_blk_begin ulong 1
+    ts = em_blk_param ulong 20
+    em_blk_ops_start
+    em_br2 merge_b ts em_gaddr trlx get g_lx_gid s
+    em_blk_end
+  end
+  em_blk_begin ulong 1
+  tj = em_blk_param ulong 20
+  em_blk_ops_start
+  em_br2 merge_b tj em_gaddr trlx get g_lx_gid 5
+  em_blk_end
+end
+
+fn emit_gather_lx_body to void
+  tv4 = get g_cfg 0
+  tra = get g_cfg 6
+  ga = get g_cfg 7
+  la = get g_cfg 8
+  trlx = get g_cfg 10
+  llx = get g_cfg 11
+
+  em_reset_fn ulong 4
+  nb_pos = get g_out_len 0
+  out_u32 ulong 0
+
+  note Blocks 0..10: dispatch dst_r (0..5) -> Block 11
+  em_blk_begin ulong 0
+  em_blk_ops_start
+  em_lx_dispatch_end ulong 1 ulong 11
+
+  note Block 11 (merge: tok, rlx)
+  em_blk_begin ulong 2
+  tm = em_blk_param ulong 20
+  rlx = em_blk_param trlx
+  em_blk_ops_start
+  ra = em_gaddr tra ga
+  c0 = em_const ulong 5 ulong 0
+  c1 = em_const ulong 5 ulong 1
+  c4 = em_const ulong 5 ulong 4
+  calim = em_const ulong 5 sub la ulong 3
+  cllim = em_const ulong 5 sub llx ulong 3
+  m4 = em_const ulong 5 ulong 18446744073709551612
+  n4 = em_bin ulong 16 ulong 5 ulong 4 m4
+  cz = em_const ulong 5 ulong 4294967295
+  is_z = em_bin ulong 30 ulong 1 ulong 2 cz
+  em_cbr tm is_z ulong 21 ulong 12
+  em_blk_end
+
+  note Block 12 (copy bridge -> ^13)
+  em_blk_begin ulong 1
+  t12 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_br4 ulong 13 t12 c0 ulong 2 ulong 3
+  em_blk_end
+
+  note Block 13 (copy vec4 header: tok, vi, vai, vdi)
+  em_blk_begin ulong 4
+  t13 = em_blk_param ulong 20
+  vi = em_blk_param ulong 5
+  vai = em_blk_param ulong 5
+  vdi = em_blk_param ulong 5
+  em_blk_ops_start
+  em_cbr t13 em_bin ulong 32 ulong 1 vi n4 ulong 14 ulong 17
+  em_blk_end
+
+  note Block 14 (guard vai < la-3)
+  em_blk_begin ulong 1
+  t14 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_cbr t14 em_bin ulong 32 ulong 1 vai calim ulong 15 ulong 29
+  em_blk_end
+
+  note Block 15 (guard vdi < llx-3)
+  em_blk_begin ulong 1
+  t15 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_cbr t15 em_bin ulong 32 ulong 1 vdi cllim ulong 16 ulong 29
+  em_blk_end
+
+  note Block 16 (NEON vec4 load+store)
+  em_blk_begin ulong 1
+  t16 = em_blk_param ulong 20
+  em_blk_ops_start
+  tk = em_chkbnd t16 ra vai c4
+  vv = em_vload tv4 tk ra vai
+  tk = em_chkbnd tk rlx vdi c4
+  tk = em_vstore tk rlx vdi vv
+  em_br4 ulong 13 tk em_bin ulong 10 ulong 5 vi c4 em_bin ulong 10 ulong 5 vai c4 em_bin ulong 10 ulong 5 vdi c4
+  em_blk_end
+
+  note Block 17 (copy tail bridge -> ^18)
+  em_blk_begin ulong 1
+  t17 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_br2 ulong 18 t17 vi
+  em_blk_end
+
+  note Block 18 (copy scalar tail header: tok, ti)
+  em_blk_begin ulong 2
+  t18 = em_blk_param ulong 20
+  ti = em_blk_param ulong 5
+  em_blk_ops_start
+  em_cbr t18 em_bin ulong 32 ulong 1 ti ulong 4 ulong 19 ulong 20
+  em_blk_end
+
+  note Block 19 (copy scalar body)
+  em_blk_begin ulong 1
+  t19 = em_blk_param ulong 20
+  em_blk_ops_start
+  aa = em_bin ulong 10 ulong 5 ulong 2 ti
+  da = em_bin ulong 10 ulong 5 ulong 3 ti
+  tk = em_chkbnd t19 ra aa c1
+  sv = em_load ulong 13 tk ra aa
+  tk = em_chkbnd tk rlx da c1
+  tk = em_store tk rlx da sv
+  em_br2 ulong 18 tk em_bin ulong 10 ulong 5 ti c1
+  em_blk_end
+
+  note Block 20 (copy return)
+  em_blk_begin ulong 1
+  t20 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_ret t20
+  em_blk_end
+
+  note Block 21 (zero bridge -> ^22)
+  em_blk_begin ulong 1
+  t21 = em_blk_param ulong 20
+  em_blk_ops_start
+  fz = em_const ulong 13 ulong 0
+  vz = em_vsplat tv4 fz
+  em_br3 ulong 22 t21 c0 ulong 3
+  em_blk_end
+
+  note Block 22 (zero vec4 header: tok, zvi, zvdi)
+  em_blk_begin ulong 3
+  t22 = em_blk_param ulong 20
+  zvi = em_blk_param ulong 5
+  zvdi = em_blk_param ulong 5
+  em_blk_ops_start
+  em_cbr t22 em_bin ulong 32 ulong 1 zvi n4 ulong 23 ulong 25
+  em_blk_end
+
+  note Block 23 (guard zvdi < llx-3)
+  em_blk_begin ulong 1
+  t23 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_cbr t23 em_bin ulong 32 ulong 1 zvdi cllim ulong 24 ulong 29
+  em_blk_end
+
+  note Block 24 (NEON vec4 zero store)
+  em_blk_begin ulong 1
+  t24 = em_blk_param ulong 20
+  em_blk_ops_start
+  tk = em_chkbnd t24 rlx zvdi c4
+  tk = em_vstore tk rlx zvdi vz
+  em_br3 ulong 22 tk em_bin ulong 10 ulong 5 zvi c4 em_bin ulong 10 ulong 5 zvdi c4
+  em_blk_end
+
+  note Block 25 (zero tail bridge -> ^26)
+  em_blk_begin ulong 1
+  t25 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_br2 ulong 26 t25 zvi
+  em_blk_end
+
+  note Block 26 (zero scalar header: tok, zti)
+  em_blk_begin ulong 2
+  t26 = em_blk_param ulong 20
+  zti = em_blk_param ulong 5
+  em_blk_ops_start
+  em_cbr t26 em_bin ulong 32 ulong 1 zti ulong 4 ulong 27 ulong 28
+  em_blk_end
+
+  note Block 27 (zero scalar body)
+  em_blk_begin ulong 1
+  t27 = em_blk_param ulong 20
+  em_blk_ops_start
+  zda = em_bin ulong 10 ulong 5 ulong 3 zti
+  tk = em_chkbnd t27 rlx zda c1
+  tk = em_store tk rlx zda fz
+  em_br2 ulong 26 tk em_bin ulong 10 ulong 5 zti c1
+  em_blk_end
+
+  note Block 28 (zero return)
+  em_blk_begin ulong 1
+  t28 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_ret t28
+  em_blk_end
+
+  note Block 29 (trap 3)
+  em_blk_begin ulong 1
+  t29 = em_blk_param ulong 20
+  em_blk_ops_start
+  em_trap t29 ulong 3
+  em_blk_end
+
+  patch_u32 nb_pos get g_em 4
+end
+
+note ---- Binary Omega IR Splice Mode ----
+
+fn find_or_add_vec4 to ulong
+  nt = get g_ntypes 0
+  i = ulong 0
+  while lt i nt bound 4096
+    if eq get g_tk i uchar 1
+      if and eq get g_t1 i uint 13 eq get g_t2 i uint 4
+        ret add i ulong 32
+      end
+    end
+    i = add i ulong 1
+  end
+  id = add nt ulong 32
+  put g_tk nt uchar 1
+  put g_t1 nt uint 13
+  put g_t2 nt uint 4
+  put g_tsize nt ulong 16
+  put g_ntypes 0 add nt ulong 1
+  out_u8 ulong 1
+  out_u32 ulong 13
+  out_u32 ulong 4
+  ret id
+end
+
+fn find_or_add_ref target_ty ulong to ulong
+  nt = get g_ntypes 0
+  i = ulong 0
+  while lt i nt bound 4096
+    if eq get g_tk i uchar 4
+      if and eq ulong get g_t1 i target_ty and eq get g_t2 i uint 1 eq get g_t3 i uint 0
+        ret add i ulong 32
+      end
+    end
+    i = add i ulong 1
+  end
+  id = add nt ulong 32
+  put g_tk nt uchar 4
+  put g_t1 nt uint target_ty
+  put g_t2 nt uint 1
+  put g_t3 nt uint 0
+  put g_tsize nt ulong 8
+  put g_ntypes 0 add nt ulong 1
+  out_u8 ulong 4
+  out_u32 target_ty
+  out_u8 ulong 1
+  out_u8 ulong 0
+  ret id
+end
+
+fn skip_op pos ulong to ulong
+  op = in_u8 pos
+  p = add pos ulong 5
+  if eq get g_rim op uchar 1
+    p = add p ulong 8
+  end
+  na = add ulong get g_rfx op op_htok op
+  if eq get g_rvr op uchar 1
+    nv = in_u32 p
+    p = add p ulong 4
+    na = add na nv
+  end
+  ret add p mul na ulong 4
+end
+
+fn scan_fn_tag b0_start ulong nb ulong to ulong
+  note Check ops of block 0 for magic const u64 0x4b4f4b4f524f0001..0003
+  p = b0_start
+  bnp = in_u32 p
+  p = add add p ulong 4 mul bnp ulong 4
+  nops = in_u32 p
+  p = add p ulong 4
+  i = ulong 0
+  while lt i nops bound 65536
+    op = in_u8 p
+    ty = in_u32 add p ulong 1
+    if and eq op ulong 1 eq ty ulong 5
+      im = in_u64 add p ulong 5
+      if eq im ulong 5426639812921163777
+        ret ulong 1
+      end
+      if eq im ulong 5426639812921163778
+        ret ulong 2
+      end
+      if eq im ulong 5426639812921163779
+        ret ulong 3
+      end
+      if eq im ulong 5426639812921163780
+        ret ulong 4
+      end
+    end
+    p = skip_op p
+    i = add i ulong 1
+  end
+  ret ulong 0
+end
+
+fn skip_fn_blocks p0 ulong nb ulong to ulong
+  p = p0
+  b = ulong 0
+  while lt b nb bound 65536
+    bnp = in_u32 p
+    p = add add p ulong 4 mul bnp ulong 4
+    nops = in_u32 p
+    p = add p ulong 4
+    i = ulong 0
+    while lt i nops bound 1048576
+      p = skip_op p
+      i = add i ulong 1
+    end
+    b = add b ulong 1
+  end
+  ret p
+end
+
+fn run_splice to int
+  put g_out_len 0 ulong 0
+  for i ulong 32
+    put g_cfg i ulong 0
+  end
+  put g_ver 0 in_u8 ulong 7
+  out_copy_in ulong 0 ulong 24
+  p = ulong 24
+  nt = in_u32 p
+  p = add p ulong 4
+  put g_ntypes 0 nt
+  nt_pos = get g_out_len 0
+  out_u32 nt
+  t0_start = p
+  i = ulong 0
+  while lt i nt bound 4096
+    k = in_u8 p
+    p = add p ulong 1
+    put g_tk i uchar k
+    if or eq k ulong 1 eq k ulong 2
+      e = in_u32 p
+      c = in_u32 add p ulong 4
+      p = add p ulong 8
+      put g_t1 i uint e
+      put g_t2 i uint c
+      put g_tsize i mul type_sz e c
+      if and eq k ulong 2 eq e ulong 13
+        if eq c ulong 16777216
+          put g_cfg 1 add i ulong 32
+          put g_cfg 4 c
+        end
+        if eq c ulong 16777200
+          put g_cfg 5 add i ulong 32
+          put g_cfg 8 c
+        end
+        if eq c ulong 33280
+          put g_cfg 9 add i ulong 32
+          put g_cfg 11 c
+        end
+      end
+    else
+      if eq k ulong 3
+        sz = in_u32 p
+        nf = in_u32 add p ulong 4
+        p = add add p ulong 8 mul nf ulong 9
+        put g_tsize i sz
+      else
+        if or eq k ulong 4 eq k ulong 5
+          e = in_u32 p
+          a = in_u8 add p ulong 4
+          s = in_u8 add p ulong 5
+          p = add p ulong 6
+          put g_t1 i uint e
+          put g_t2 i uint a
+          put g_t3 i uint s
+          put g_tsize i ulong 8
+        else
+          p = add p ulong 11
+          put g_tsize i ulong 0
+        end
+      end
+    end
+    i = add i ulong 1
+  end
+  out_copy_in t0_start sub p t0_start
+  put g_cfg 0 find_or_add_vec4
+  if ne get g_cfg 1 ulong 0
+    put g_cfg 2 find_or_add_ref get g_cfg 1
+  end
+  if ne get g_cfg 5 ulong 0
+    put g_cfg 6 find_or_add_ref get g_cfg 5
+  end
+  if ne get g_cfg 9 ulong 0
+    put g_cfg 10 find_or_add_ref get g_cfg 9
+  end
+  patch_u32 nt_pos get g_ntypes 0
+
+  note Scan & copy globals
+  g_start = p
+  ng = in_u32 p
+  p = add p ulong 4
+  gi = ulong 0
+  while lt gi ng bound 65536
+    gty = in_u32 p
+    gc = in_u8 add p ulong 4
+    p = add p ulong 5
+    if eq gc ulong 0
+      if eq gty get g_cfg 1
+        wk = get g_cfg 3
+        if lt wk ulong 8
+          put g_w_gid wk gi
+          put g_cfg 3 add wk ulong 1
+        end
+      end
+      if eq gty get g_cfg 5
+        put g_cfg 7 gi
+      end
+      if eq gty get g_cfg 9
+        lxk = get g_cfg 12
+        if lt lxk ulong 8
+          put g_lx_gid lxk gi
+          put g_cfg 12 add lxk ulong 1
+        end
+      end
+    else
+      if eq gc ulong 1
+        p = add p type_sz gty
+      end
+    end
+    gi = add gi ulong 1
+  end
+  out_copy_in g_start sub p g_start
+  if or ne get g_cfg 3 7 ne get g_cfg 12 6
+    ret int 4
+  end
+  seen = ulong 0
+
+  note Scan & splice functions
+  nf = in_u32 p
+  p = add p ulong 4
+  out_u32 nf
+  fi = ulong 0
+  while lt fi nf bound 65536
+    f_start = p
+    fk = in_u8 p
+    p = add p ulong 2
+    np = in_u32 p
+    p = add add p ulong 4 mul add np ulong 1 ulong 4
+    if eq fk ulong 1
+      p = add p ulong 13
+    end
+    if eq get g_ver 0 ulong 10
+      p = add p ulong 28
+    end
+    nb_pos_in = p
+    nb = in_u32 p
+    p = add p ulong 4
+    tag = scan_fn_tag p nb
+    f_end = skip_fn_blocks p nb
+    if eq tag ulong 0
+      out_copy_in f_start sub f_end f_start
+    else
+      bit = shl 1 tag
+      if ne and seen bit 0
+        ret int 5
+      end
+      seen = or seen bit
+      if or eq get g_cfg 1 ulong 0 or eq get g_cfg 5 ulong 0 lt get g_cfg 12 ulong 6
+        w = write 2 s_err_gl 0 len s_err_gl
+        ret int 2
+      end
+      out_copy_in f_start sub nb_pos_in f_start
+      if eq tag ulong 1
+        emit_gemm_8x8_clean
+      end
+      if eq tag ulong 2
+        emit_matvec_8_body
+      end
+      if eq tag ulong 3
+        emit_vadd_scale_body2
+      end
+      if eq tag ulong 4
+        emit_gather_lx_body
+      end
+    end
+    p = f_end
+    fi = add fi ulong 1
+  end
+
+  note Write spliced binary IR to stdout
+  if or ne seen 30 ne p get g_in_len 0
+    ret int 6
+  end
+  tot = get g_out_len 0
+  off = ulong 0
+  while lt off tot bound 4096
+    chunk = sub tot off
+    if gt chunk ulong 65536
+      chunk = ulong 65536
+    end
+    wr = write 1 g_out off chunk
+    if le wr long 0
+      ret int 3
+    end
+    off = add off ulong wr
+  end
+  ret int 0
+end
+
+fn main to int
+  init_rows
+  tot = ulong 0
+  while lt tot ulong 4194304 bound 4096
+    rd = read 0 g_in tot sub ulong 4194304 tot
+    if le rd long 0
+      break
+    end
+    tot = add tot ulong rd
+  end
+  put g_in_len 0 tot
+  if or lt tot 24 ge tot 4194304
+    w = write 2 s_err_in 0 len s_err_in
+    ret int 1
+  end
+  for j ulong 6
+    if ne get g_in j get s_magic j
+      w = write 2 s_err_in 0 len s_err_in
+      ret int 1
+    end
+  end
+  if ne get g_in 6 uchar 0
+    w = write 2 s_err_in 0 len s_err_in
+    ret int 1
+  end
+  ret run_splice
+end

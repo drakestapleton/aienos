@@ -18,6 +18,12 @@ exit 101
 end
 pi_marker add i 1
 end
+if ne ai_desktop_point trial_bad len trial_bad 0
+exit 112
+end
+if ne ai_desktop_point trial_shared len trial_shared 388
+exit 113
+end
 if not ed_open 5 false
 exit 102
 end
@@ -54,10 +60,18 @@ end
 if or ne get sc_nav 1 5 ne get ed_state 1 5
 exit 109
 end
-ai_retire 3
+for j ulong len trial_stop bound 80
+put vp_done j get trial_stop j
+end
+put vp_info 2 len trial_stop
+va_route
 if or pi_visible 3 not pi_visible 4
 exit 110
 end
+if or ne get ed_state 1 5 ne get ed_state 4 2
+exit 114
+end
+diag_log trial_cross
 put mstate 10 1
 if or pi_visible 1 pi_visible 4
 exit 111

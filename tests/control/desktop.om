@@ -1,0 +1,112 @@
+fn dc_test s view uchar * op ulong who ulong corrections ulong arg view uchar * to bool
+d = new ulong 8 0
+if ne dc_parse s len s true true d op
+ret false
+end
+if or eq op DC_BAD eq op DC_UNHANDLED
+ret true
+end
+if or ne get d 1 who ne get d 4 corrections
+ret false
+end
+a = get d 2
+if ne sub get d 3 a len arg
+ret false
+end
+for i ulong len arg bound 512
+if ne get arg i get s add a i
+ret false
+end
+end
+ret true
+end
+fn main to int
+if not dc_test dc_d1 IX_POINT 1 0 dc_chart
+ret 10
+end
+if not dc_test dc_d2 IX_PRESS 2 1 dc_9
+ret 11
+end
+if not dc_test dc_d3 IX_INSERT 3 0 dc_sentence
+ret 12
+end
+if not dc_test dc_d4 IX_CANCEL 4 0 dc_empty
+ret 13
+end
+if not dc_test dc_no DC_BAD 0 0 dc_empty
+ret 14
+end
+if not dc_test dc_no2 DC_BAD 0 0 dc_empty
+ret 15
+end
+if not dc_test dc_no3 DC_BAD 0 0 dc_empty
+ret 16
+end
+if not dc_test dc_yes IX_OPEN 1 0 dc_editor
+ret 17
+end
+if not dc_test dc_d5 IX_POINT 1 1 dc_search
+ret 18
+end
+if not dc_test dc_d6 IX_APPEND 1 1 dc_new
+ret 19
+end
+if not dc_test dc_d7 IX_UNDO 1 0 dc_empty
+ret 20
+end
+if not dc_test dc_d8 IX_SCROLL 1 0 dc_empty
+ret 21
+end
+if not dc_test dc_d9 IX_PRESS 1 0 dc_plus
+ret 22
+end
+if not dc_test dc_d10 IX_POINT 1 0 dc_search
+ret 23
+end
+if not dc_test dc_decimal IX_POINT 1 0 dc_seven
+ret 24
+end
+if not dc_test dc_decimal2 IX_POINT 3 1 dc_nine
+ret 25
+end
+if not dc_test dc_spoken IX_CANCEL 2 0 dc_empty
+ret 26
+end
+if not dc_test dc_caution DC_BAD 0 0 dc_empty
+ret 27
+end
+result = new ulong 8 0
+if eq dc_parse dc_decimal len dc_decimal false true result IX_POINT
+ret 28
+end
+keys = new ulong 12 0
+if ne dc_parse dc_sequence1 len dc_sequence1 false true result DC_CALC
+ret 29
+end
+if not dc_sequence result keys
+ret 30
+end
+if or or ne get keys 0 5 ne get keys 10 15 or ne get keys 3 10 ne get keys 5 14
+ret 31
+end
+if ne dc_parse dc_sequence2 len dc_sequence2 true true result DC_CALC
+ret 32
+end
+if not dc_sequence result keys
+ret 33
+end
+if ne get keys 10 3
+ret 34
+end
+if ne dc_parse dc_sequence3 len dc_sequence3 true true result DC_BAD
+ret 35
+end
+if ne dc_parse dc_sequence4 len dc_sequence4 true true result DC_BAD
+ret 36
+end
+put result 7 0
+if dc_sequence result keys
+ret 37
+end
+ret 0
+end

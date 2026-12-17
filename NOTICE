@@ -9,6 +9,12 @@ INTERPLANE protocol, and FORGE realization layer (physics-mv) are foundational
 components designed and architected by Drake Stapleton.
 
 THIRD-PARTY COMPONENTS:
+The build-time Omega speech vector passes in compiler/kokoro_vectors.om
+and compiler/whisper_vectors.om adapt the Omega Droids NEON emitters.
+Copyright 2024-2026 M. Drake Stapleton and Contributors.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions.
+The Whisper emitter is distributed under Apache-2.0.
+
 The six research files under research/m15/spbm/ are a Linux kernel module and
 its helpers. They carry SPDX-License-Identifier: GPL-2.0-only and remain under
 GPL-2.0-only. They are research-only and are not part of the shipped Omega
