@@ -1,3 +1,5 @@
+> **RETIRED:** This repository is retired and preserved read-only as historical archive. Active pure-Omega code has moved to **omega-mv** ([Interplane](https://interplane.io/drakestapleton/omega-mv) | [GitHub](https://github.com/drakestapleton/omega-mv)), specifically `aienux/aienos/` (with active Aienux kernel work at [aienux](https://interplane.io/drakestapleton/aienux)).
+
 # AienOS
 
 AienOS is an operating environment and freestanding ARMv8-A EL2 hypervisor written in Pure Seeded Omega (`.om` with `om3` / `om2` headers). Instead of building on top of Unix, C, or Python scaffolding, AienOS compiles its own freestanding EL2 supervisor, Stage-2 memory isolation tables, Darwin Mach-O compatibility layer, and virtual Mac board tools directly through `OM3_AEGIS`, `omega-inspector`, and the seeded Omega NG compiler.
