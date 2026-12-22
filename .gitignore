@@ -1,5 +1,6 @@
 # Build outputs and compiler intermediates
 build/
+/target/
 *.bin
 *.raw
 *.front
@@ -11,6 +12,13 @@ build/
 *.aefi
 *.tmp
 *.out
+__pycache__/
+*.pyc
+.claude/
+.agents/
+native/argus/out/
+native/argus/out-d/
+native/argus/out-*/
 
 # Private local VM disks, Apple restore images, model weights, and app bundles
 *.img

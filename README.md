@@ -70,3 +70,13 @@ the pinned tools, Spark Aegis and the local v3 EFI resource image. Set
 the newly built guest under QEMU. The local image supplies graphics and model
 data only. Keep the private build directory on the local machine. No installation
 or permission changes are required. See [coverage and limits](docs/evidence/interaction-baseline.md).
+
+## Unified ARGUS-1 Containment Workspace
+
+This repository also carries the unified `ARGUS-1` containment history (commit `603c91d`, PRs `#164` through `#172`) merged without rewriting either branch root:
+
+* `crates/` and `Cargo.toml` - Rust workspace crates and containment codec/core tests.
+* `native/argus/` and `native/capability/` - AEGIS containment gate and native fixtures.
+* `ROADMAP.md` and `docs/PLAN_AUTHORITY.md` - ARGUS-1 planning and lane status docs.
+
+GitHub and GitLab `main` fast-forward cleanly from `603c91d` onto this unified merge.
