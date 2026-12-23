@@ -4,7 +4,7 @@
 
 AienOS is an operating environment and freestanding ARMv8-A EL2 hypervisor written in Pure Seeded Omega (`.om` with `om3` / `om2` headers). Instead of building on top of Unix, C, or Python scaffolding, AienOS compiles its own freestanding EL2 supervisor, Stage-2 memory isolation tables, Darwin Mach-O compatibility layer, and virtual Mac board tools directly through `OM3_AEGIS`, `omega-inspector`, and the seeded Omega NG compiler.
 
-> **Current status (research-grade, Milestones 1-5 of 5 landed):** Consolidated Pure-Omega AienOS repository passing `19/19` `OM3_AEGIS` (`COLD_PROVED`) + `omega-inspector scan --strict` (`CLEAN`), `12/12` QEMU ARM64 EL2 tests (`8/8` Stage-2 isolation + `4/4` converged virtual Mac board with zero macOS host APIs), full `el2kernel01` boot with LLM + Whisper Q8 + Kokoro Q8 + Darwin Mach-O compatibility (`exit=0`, plus 1-bit tamper rejections `exit=46`), and live Apple XNU entry (`0x7602c480` -> `0x76978000`, `XNU handoffs 1`) on `macboard.raw` after resolving `mBoot` `iBoot Panic: 1205`. Full macOS userspace/GFX bring-up and physical Apple Silicon J413 bare-metal boot remain explicitly `BLOCKED_HARDWARE` / future work.
+> **Archived historical snapshot (Milestones 1-5 of 5 landed; active Pure-Omega AienOS ships in `omega-mv` `aienux/aienos/`):** Consolidated Pure-Omega AienOS repository passing `19/19` `OM3_AEGIS` (`COLD_PROVED`) + `omega-inspector scan --strict` (`CLEAN`), `12/12` QEMU ARM64 EL2 tests (`8/8` Stage-2 isolation + `4/4` converged virtual Mac board with zero macOS host APIs), full `el2kernel01` boot with LLM + Whisper Q8 + Kokoro Q8 + Darwin Mach-O compatibility (`exit=0`, plus 1-bit tamper rejections `exit=46`), and live Apple XNU entry (`0x7602c480` -> `0x76978000`, `XNU handoffs 1`) on `macboard.raw` after resolving `mBoot` `iBoot Panic: 1205`. Full macOS userspace/GFX bring-up and physical Apple Silicon J413 bare-metal boot remain explicitly `BLOCKED_HARDWARE` / future work.
 
 ## AienOS Voice for Mac
 
@@ -73,7 +73,7 @@ the newly built guest under QEMU. The local image supplies graphics and model
 data only. Keep the private build directory on the local machine. No installation
 or permission changes are required. See [coverage and limits](docs/evidence/interaction-baseline.md).
 
-## Unified ARGUS-1 Containment Workspace
+## Archived ARGUS-1 Containment Workspace (Superseded by `omega-mv`)
 
 This repository also carries the unified `ARGUS-1` containment history (commit `603c91d`, PRs `#164` through `#172`) merged without rewriting either branch root:
 

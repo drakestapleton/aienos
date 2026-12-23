@@ -1,0 +1,4 @@
+
+# Retired archive classification
+crates/** linguist-vendored=true
+native/** linguist-vendored=true
